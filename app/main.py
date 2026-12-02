@@ -1,0 +1,329 @@
+from datetime import datetime
+from urllib.parse import quote_plus
+
+from fastapi import FastAPI, Form, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+
+from config import APP_ENV, BASE_DIR, CURRENT_NODE, NODE_CONFIGS
+from db.connection_manager import NodeConnectionManager
+from services.payment_service import PaymentService
+from sharding.router import ShardRouter
+
+app = FastAPI(title="STADVDB MCO2 Store Payments")
+
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+conn_manager = NodeConnectionManager(NODE_CONFIGS)
+router = ShardRouter()
+payment_service = PaymentService(conn_manager, router, CURRENT_NODE)
+
+
+class PaymentCreate(BaseModel):
+    customer_name: str
+    store_id: int
+    amount: float
+    payment_date: str | None = None
+
+
+class PaymentUpdate(BaseModel):
+    customer_name: str
+    amount: float
+
+
+def _base_context(request: Request) -> dict:
+    return {
+        "request": request,
+        "current_node": CURRENT_NODE,
+        "current_node_label": NODE_CONFIGS[CURRENT_NODE]["label"],
+        "app_env": APP_ENV,
+        "node_health": conn_manager.check_health(),
+    }
+
+
+@app.get("/", response_class=HTMLResponse)
+def index_page(
+    request: Request,
+    q: str = "",
+    store_id: str = "",
+    page: int = 1,
+    page_size: int = 25,
+    msg: str = "",
+    error: str = "",
+):
+    ctx = _base_context(request)
+    store_id_int = int(store_id) if store_id in ("1", "2") else None
+    result = {
+        "items": [],
+        "total": 0,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": 1,
+        "source_nodes": [],
+    }
+    err_msg = error
+
+    try:
+        result = payment_service.search_payments(
+            query=q or None,
+            store_id=store_id_int,
+            page=page,
+            page_size=page_size,
+        )
+    except Exception as exc:
+        err_msg = str(exc)
+
+    ctx.update(
+        {
+            "result": result,
+            "q": q,
+            "store_id": store_id,
+            "msg": msg,
+            "error": err_msg,
+        }
+    )
+    return templates.TemplateResponse(request, "index.html", ctx)
+
+
+@app.get("/payments/new", response_class=HTMLResponse)
+def new_payment_page(request: Request):
+    ctx = _base_context(request)
+    ctx.update(
+        {
+            "form_data": {
+                "customer_name": "",
+                "store_id": 1,
+                "amount": "",
+                "payment_date": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+            },
+            "error": "",
+        }
+    )
+    return templates.TemplateResponse(request, "new_payment.html", ctx)
+
+
+@app.post("/payments")
+def create_payment_form(
+    request: Request,
+    customer_name: str = Form(...),
+    store_id: int = Form(...),
+    amount: str = Form(...),
+    payment_date: str = Form(""),
+):
+    try:
+        res = payment_service.insert_payment(
+            customer_name=customer_name,
+            store_id=store_id,
+            amount=amount,
+            payment_date=payment_date or None,
+        )
+        pid = res["payment"]["payment_id"]
+        nodes_text = ", ".join(res["written_nodes"])
+        note = f"Payment #{pid} added (written to {nodes_text})."
+        if res["failed_nodes"]:
+            failed_text = ", ".join(res["failed_nodes"])
+            note += f" Failed on: {failed_text}."
+        return RedirectResponse(url=f"/?msg={quote_plus(note)}", status_code=303)
+    except Exception as exc:
+        ctx = _base_context(request)
+        ctx.update(
+            {
+                "form_data": {
+                    "customer_name": customer_name,
+                    "store_id": store_id,
+                    "amount": amount,
+                    "payment_date": payment_date,
+                },
+                "error": str(exc),
+            }
+        )
+        return templates.TemplateResponse(
+            request, "new_payment.html", ctx, status_code=400
+        )
+
+
+@app.get("/payments/{payment_id}/edit", response_class=HTMLResponse)
+def edit_payment_page(request: Request, payment_id: int):
+    try:
+        payment = payment_service.get_payment_by_id(payment_id)
+    except Exception as exc:
+        return RedirectResponse(
+            url=f"/?error={quote_plus(str(exc))}", status_code=303
+        )
+
+    if payment is None:
+        return RedirectResponse(
+            url=f"/?error={quote_plus(f'Payment #{payment_id} not found.')}",
+            status_code=303,
+        )
+
+    ctx = _base_context(request)
+    ctx.update({"payment": payment, "error": ""})
+    return templates.TemplateResponse(request, "edit_payment.html", ctx)
+
+
+@app.post("/payments/{payment_id}")
+def update_payment_form(
+    request: Request,
+    payment_id: int,
+    customer_name: str = Form(...),
+    amount: str = Form(...),
+):
+    try:
+        res = payment_service.update_payment(
+            payment_id=payment_id,
+            customer_name=customer_name,
+            amount=amount,
+        )
+        nodes_text = ", ".join(res["written_nodes"])
+        note = f"Payment #{payment_id} updated (written to {nodes_text})."
+        if res["failed_nodes"]:
+            failed_text = ", ".join(res["failed_nodes"])
+            note += f" Failed on: {failed_text}."
+        return RedirectResponse(url=f"/?msg={quote_plus(note)}", status_code=303)
+    except LookupError as exc:
+        return RedirectResponse(
+            url=f"/?error={quote_plus(str(exc))}", status_code=303
+        )
+    except Exception as exc:
+        payment = None
+        try:
+            payment = payment_service.get_payment_by_id(payment_id)
+        except Exception:
+            pass
+        if payment is None:
+            payment = {
+                "payment_id": payment_id,
+                "customer_name": customer_name,
+                "store_id": "",
+                "amount": amount,
+                "payment_date": "",
+            }
+        else:
+            payment["customer_name"] = customer_name
+            payment["amount"] = amount
+        ctx = _base_context(request)
+        ctx.update({"payment": payment, "error": str(exc)})
+        return templates.TemplateResponse(
+            request, "edit_payment.html", ctx, status_code=400
+        )
+
+
+@app.post("/payments/{payment_id}/delete")
+def delete_payment_form(payment_id: int):
+    try:
+        res = payment_service.delete_payment(payment_id)
+        nodes_text = ", ".join(res["written_nodes"])
+        note = f"Payment #{payment_id} deleted (written to {nodes_text})."
+        if res["failed_nodes"]:
+            failed_text = ", ".join(res["failed_nodes"])
+            note += f" Failed on: {failed_text}."
+        return RedirectResponse(url=f"/?msg={quote_plus(note)}", status_code=303)
+    except Exception as exc:
+        return RedirectResponse(
+            url=f"/?error={quote_plus(str(exc))}", status_code=303
+        )
+
+
+@app.get("/reports", response_class=HTMLResponse)
+def reports_page(request: Request):
+    ctx = _base_context(request)
+    report = None
+    error = ""
+    try:
+        report = payment_service.get_revenue_report()
+    except Exception as exc:
+        error = str(exc)
+
+    ctx.update({"report": report, "error": error})
+    return templates.TemplateResponse(request, "reports.html", ctx)
+
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "ok",
+        "current_node": CURRENT_NODE,
+        "app_env": APP_ENV,
+        "nodes": conn_manager.check_health(),
+    }
+
+
+@app.get("/api/payments")
+def api_search_payments(
+    q: str | None = Query(default=None),
+    store_id: int | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+):
+    try:
+        return payment_service.search_payments(
+            query=q, store_id=store_id, page=page, page_size=page_size
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.get("/api/payments/{payment_id}")
+def api_get_payment(payment_id: int):
+    try:
+        payment = payment_service.get_payment_by_id(payment_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    if payment is None:
+        raise HTTPException(status_code=404, detail=f"Payment {payment_id} not found.")
+    return payment
+
+
+@app.post("/api/payments", status_code=201)
+def api_create_payment(payload: PaymentCreate):
+    try:
+        return payment_service.insert_payment(
+            customer_name=payload.customer_name,
+            store_id=payload.store_id,
+            amount=payload.amount,
+            payment_date=payload.payment_date,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.put("/api/payments/{payment_id}")
+def api_update_payment(payment_id: int, payload: PaymentUpdate):
+    try:
+        return payment_service.update_payment(
+            payment_id=payment_id,
+            customer_name=payload.customer_name,
+            amount=payload.amount,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.delete("/api/payments/{payment_id}")
+def api_delete_payment(payment_id: int):
+    try:
+        return payment_service.delete_payment(payment_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.get("/api/reports")
+def api_revenue_report():
+    try:
+        return payment_service.get_revenue_report()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))

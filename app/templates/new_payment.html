@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Add Payment - {{ current_node }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h1>Add New Payment</h1>
+
+    {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="/payments">
+        <div class="form-group">
+            <label for="customer_name">Customer Name</label>
+            <input type="text" id="customer_name" name="customer_name" maxlength="100" required value="{{ form_data.customer_name }}">
+        </div>
+
+        <div class="form-group">
+            <label for="store_id">Store</label>
+            <select id="store_id" name="store_id" required>
+                <option value="1" {% if form_data.store_id|int == 1 %}selected{% endif %}>Store 1 (node1 + node2)</option>
+                <option value="2" {% if form_data.store_id|int == 2 %}selected{% endif %}>Store 2 (node1 + node3)</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="amount">Amount (0.00 - 999.99)</label>
+            <input type="number" id="amount" name="amount" step="0.01" min="0" max="999.99" required value="{{ form_data.amount }}">
+        </div>
+
+        <div class="form-group">
+            <label for="payment_date">Payment Date</label>
+            <input type="datetime-local" id="payment_date" name="payment_date" value="{{ form_data.payment_date }}">
+        </div>
+
+        <div class="form-actions">
+            <button class="btn" type="submit">Save Payment</button>
+            <a class="btn btn-secondary" href="/">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

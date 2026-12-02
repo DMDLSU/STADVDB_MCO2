@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Store Payments{% endblock %}</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <div class="header-inner">
+            <div class="brand">
+                <a class="logo" href="/">Sakila Store Payments</a>
+                <nav>
+                    <a href="/">Payments</a>
+                    <a href="/payments/new">Add Payment</a>
+                    <a href="/reports">Reports</a>
+                    <a href="/health">Health JSON</a>
+                </nav>
+            </div>
+            <div class="status-bar">
+                <span class="node-badge">{{ current_node }} ({{ current_node_label }})</span>
+                {% for node_id, info in node_health.items() %}
+                <span class="health-pill" title="{{ info.error or 'Online' }}">
+                    <span class="dot {{ 'online' if info.online else 'offline' }}"></span>
+                    {{ node_id }}
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+    </header>
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

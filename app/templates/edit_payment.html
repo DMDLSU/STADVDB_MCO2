@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Payment #{{ payment.payment_id }} - {{ current_node }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h1>Edit Payment #{{ payment.payment_id }}</h1>
+
+    {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="/payments/{{ payment.payment_id }}">
+        <div class="form-group">
+            <label>Payment ID</label>
+            <input type="text" value="{{ payment.payment_id }}" disabled>
+        </div>
+
+        <div class="form-group">
+            <label>Store ID</label>
+            <input type="text" value="Store {{ payment.store_id }}" disabled>
+        </div>
+
+        <div class="form-group">
+            <label>Payment Date</label>
+            <input type="text" value="{{ payment.payment_date }}" disabled>
+        </div>
+
+        <div class="form-group">
+            <label for="customer_name">Customer Name</label>
+            <input type="text" id="customer_name" name="customer_name" maxlength="100" required value="{{ payment.customer_name }}">
+        </div>
+
+        <div class="form-group">
+            <label for="amount">Amount (0.00 - 999.99)</label>
+            <input type="number" id="amount" name="amount" step="0.01" min="0" max="999.99" required value="{{ payment.amount }}">
+        </div>
+
+        <div class="form-actions">
+            <button class="btn" type="submit">Update Payment</button>
+            <a class="btn btn-secondary" href="/">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

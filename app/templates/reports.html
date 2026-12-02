@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Revenue Report - {{ current_node }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h1>Store Revenue & Transaction Report</h1>
+
+    {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    {% if report %}
+    <p class="meta-text">Served from: {{ report.source_nodes|join(", ") }}</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Store</th>
+                <th>Transactions</th>
+                <th>Total Revenue</th>
+                <th>Average Payment</th>
+                <th>Earliest Payment</th>
+                <th>Latest Payment</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for store in report.stores %}
+            <tr>
+                <td>Store {{ store.store_id }}</td>
+                <td>{{ "{:,}".format(store.transaction_count) }}</td>
+                <td>${{ "{:,.2f}".format(store.total_revenue) }}</td>
+                <td>${{ "%.2f"|format(store.avg_amount) }}</td>
+                <td>{{ store.min_payment_date }}</td>
+                <td>{{ store.max_payment_date }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="summary-box">SUMMARY REPORT ({{ current_node }})
+------------------------------------------------------------
+{% for store in report.stores %}Store {{ store.store_id }}: {{ "{:,}".format(store.transaction_count) }} transactions | Total: ${{ "{:,.2f}".format(store.total_revenue) }} | Avg: ${{ "%.2f"|format(store.avg_amount) }} | Range: {{ store.min_payment_date }} to {{ store.max_payment_date }}
+{% endfor %}------------------------------------------------------------
+Overall: {{ "{:,}".format(report.overall.transaction_count) }} transactions | Total: ${{ "{:,.2f}".format(report.overall.total_revenue) }} | Avg: ${{ "%.2f"|format(report.overall.avg_amount) }} | Range: {{ report.overall.min_payment_date }} to {{ report.overall.max_payment_date }}</div>
+    {% endif %}
+</div>
+{% endblock %}
