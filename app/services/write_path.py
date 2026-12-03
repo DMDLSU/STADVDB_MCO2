@@ -175,6 +175,91 @@ class WritePath:
         failed_nodes = [r.target_node for r in results if not r.success]
         return replicated_nodes, failed_nodes, change.change_id
 
+    def execute_insert(
+        self,
+        customer_name: str,
+        store_id: int,
+        amount: Decimal,
+        payment_date: datetime,
+    ) -> dict:
+        primary_node = self.router.get_primary_write_node(self.current_node, store_id)
+        replication_targets = self.router.get_replication_targets(
+            primary_node, store_id
+        )
+        all_targets = [primary_node, *replication_targets]
+
+        date_str = payment_date.strftime("%Y-%m-%d %H:%M:%S")
+        pre_payload = {
+            "customer_name": customer_name,
+            "store_id": store_id,
+            "amount": float(amount),
+            "payment_date": date_str,
+        }
+        self.replication_hook.before_write("INSERT", all_targets, pre_payload)
+        iso_level = self.replication_hook.get_isolation_level("WRITE")
+
+        conn = None
+        cursor = None
+        try:
+            self.recovery_hook.before_node_operation(primary_node, "INSERT", pre_payload)
+            conn = self.conn_manager.get_connection(primary_node, iso_level)
+            self._begin_transaction(conn)
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO store_payments (customer_name, store_id, amount, payment_date) "
+                "VALUES (%s, %s, %s, %s)",
+                (customer_name, store_id, amount, payment_date),
+            )
+            payment_id = int(cursor.lastrowid)
+            conn.commit()
+        except Exception as exc:
+            if conn is not None:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            raise RuntimeError(
+                f"Primary INSERT transaction failed on {primary_node}: {exc}"
+            ) from exc
+        finally:
+            if cursor is not None:
+                cursor.close()
+            if conn is not None:
+                conn.close()
+
+        after_data = {
+            "payment_id": payment_id,
+            "customer_name": customer_name,
+            "store_id": store_id,
+            "amount": float(amount),
+            "payment_date": date_str,
+        }
+
+        replicated_nodes, failed_nodes, change_id = self._trigger_replication(
+            primary_node=primary_node,
+            replication_targets=replication_targets,
+            operation="INSERT",
+            payload=dict(after_data),
+            iso_level=iso_level,
+        )
+
+        written_nodes = [primary_node, *replicated_nodes]
+        self.replication_hook.after_write(
+            "INSERT", written_nodes, failed_nodes, dict(after_data)
+        )
+        return {
+            "operation": "INSERT",
+            "change_id": change_id,
+            "primary_node": primary_node,
+            "replication_targets": replication_targets,
+            "written_nodes": written_nodes,
+            "replicated_nodes": replicated_nodes,
+            "failed_nodes": failed_nodes,
+            "before_data": None,
+            "after_data": after_data,
+            "payment": dict(after_data),
+        }
+
     def execute_update(
         self,
         payment_id: int,

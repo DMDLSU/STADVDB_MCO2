@@ -9,8 +9,12 @@ from pydantic import BaseModel
 
 from config import APP_ENV, BASE_DIR, CURRENT_NODE, NODE_CONFIGS
 from db.connection_manager import NodeConnectionManager
+from services.conflict_resolver import LastWriterWinsResolver
 from services.payment_service import PaymentService
+from services.replication_log import ReplicationLogStore
+from services.replicator import Replicator
 from services.tx_logger import TransactionLogger
+from services.write_path import WritePath
 from sharding.router import ShardRouter
 
 app = FastAPI(title="STADVDB MCO2 Store Payments")
@@ -21,7 +25,27 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 conn_manager = NodeConnectionManager(NODE_CONFIGS)
 router = ShardRouter()
 tx_logger = TransactionLogger()
-payment_service = PaymentService(conn_manager, router, CURRENT_NODE, tx_logger=tx_logger)
+conflict_resolver = LastWriterWinsResolver()
+replication_log = ReplicationLogStore(conn_manager)
+replicator = Replicator(
+    conn_manager=conn_manager,
+    router=router,
+    conflict_resolver=conflict_resolver,
+    replication_log=replication_log,
+)
+write_path = WritePath(
+    conn_manager=conn_manager,
+    router=router,
+    current_node=CURRENT_NODE,
+    replicator=replicator,
+)
+payment_service = PaymentService(
+    conn_manager,
+    router,
+    CURRENT_NODE,
+    tx_logger=tx_logger,
+    write_path=write_path,
+)
 
 
 class PaymentCreate(BaseModel):
@@ -323,8 +347,30 @@ def api_list_transactions():
     return {
         "current_node": CURRENT_NODE,
         "transactions": tx_logger.list_entries(),
-        "conflicts": payment_service.write_path.replicator.conflict_resolver.list_conflicts(),
+        "conflicts": conflict_resolver.list_conflicts(),
     }
+
+
+@app.get("/api/replication-log")
+def api_replication_log(
+    node: str | None = Query(default=None),
+    only_incomplete: bool = Query(default=False),
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    source_node = (node or CURRENT_NODE).strip().lower()
+    if source_node not in NODE_CONFIGS:
+        raise HTTPException(status_code=400, detail=f"Invalid node: {source_node}")
+    try:
+        if only_incomplete:
+            entries = replication_log.get_incomplete_entries(source_node)
+        else:
+            entries = replication_log.list_entries(source_node, limit=limit)
+        return {
+            "source_node": source_node,
+            "entries": entries,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 
 @app.get("/health")

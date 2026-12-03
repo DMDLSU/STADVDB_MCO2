@@ -326,118 +326,59 @@ class PaymentService:
             raise ValueError("Customer name is required.")
 
         store_id = int(store_id)
-        targets = self.router.get_write_targets(store_id)
+        self.router.resolve_shard(store_id)
         parsed_amount = self._parse_amount(amount)
         parsed_date = self._parse_payment_date(payment_date)
-
-        ordered_targets = self.replication_hook.order_write_targets(
-            self.current_node, targets
-        )
-        payload = {
-            "customer_name": clean_name,
-            "store_id": store_id,
-            "amount": float(parsed_amount),
-            "payment_date": parsed_date.strftime("%Y-%m-%d %H:%M:%S"),
-        }
-
-        self.replication_hook.before_write("INSERT", ordered_targets, payload)
-        iso_level = self.replication_hook.get_isolation_level("WRITE")
 
         started_at = now_timestamp()
         t0 = time.perf_counter()
 
-        payment_id = None
-        written_nodes = []
-        failed_nodes = []
-        deferred_failures = []
-
-        for node_id in ordered_targets:
-            conn = None
-            cursor = None
-            try:
-                self.recovery_hook.before_node_operation(node_id, "INSERT", payload)
-                conn = self.conn_manager.get_connection(node_id, iso_level)
-                cursor = conn.cursor()
-
-                if payment_id is None:
-                    cursor.execute(
-                        "INSERT INTO store_payments (customer_name, store_id, amount, payment_date) "
-                        "VALUES (%s, %s, %s, %s)",
-                        (clean_name, store_id, parsed_amount, parsed_date),
-                    )
-                    payment_id = int(cursor.lastrowid)
-                    payload["payment_id"] = payment_id
-                else:
-                    cursor.execute(
-                        "INSERT INTO store_payments (payment_id, customer_name, store_id, amount, payment_date) "
-                        "VALUES (%s, %s, %s, %s, %s)",
-                        (payment_id, clean_name, store_id, parsed_amount, parsed_date),
-                    )
-
-                conn.commit()
-                written_nodes.append(node_id)
-            except Exception as exc:
-                if conn is not None:
-                    try:
-                        conn.rollback()
-                    except Exception:
-                        pass
-                failed_nodes.append(node_id)
-                if payment_id is None:
-                    deferred_failures.append((node_id, exc))
-                else:
-                    self.recovery_hook.on_write_failure(
-                        node_id, "INSERT", dict(payload), exc
-                    )
-            finally:
-                if cursor is not None:
-                    cursor.close()
-                if conn is not None:
-                    conn.close()
-
-        for node_id, exc in deferred_failures:
-            self.recovery_hook.on_write_failure(node_id, "INSERT", dict(payload), exc)
-
-        ended_at = now_timestamp()
-        duration_ms = (time.perf_counter() - t0) * 1000
-
-        if not written_nodes:
-            err = "Failed to insert payment on all target nodes."
+        try:
+            res = self.write_path.execute_insert(
+                customer_name=clean_name,
+                store_id=store_id,
+                amount=parsed_amount,
+                payment_date=parsed_date,
+            )
+        except Exception as exc:
+            primary_node = self.router.get_primary_write_node(
+                self.current_node, store_id
+            )
             self.tx_logger.record(
                 coordinator_node=self.current_node,
                 operation="INSERT",
-                payment_id=payment_id,
+                payment_id=None,
                 nodes_executed=[],
-                failed_nodes=failed_nodes,
+                failed_nodes=[primary_node],
                 status="FAILED",
                 started_at=started_at,
-                ended_at=ended_at,
-                duration_ms=duration_ms,
+                ended_at=now_timestamp(),
+                duration_ms=(time.perf_counter() - t0) * 1000,
                 before_data=None,
                 after_data=None,
-                error=err,
+                error=str(exc),
             )
-            raise RuntimeError(err)
+            raise
 
         tx_entry = self.tx_logger.record(
             coordinator_node=self.current_node,
             operation="INSERT",
-            payment_id=payment_id,
-            nodes_executed=written_nodes,
-            failed_nodes=failed_nodes,
-            status="PARTIAL" if failed_nodes else "COMMITTED",
+            payment_id=res["payment"]["payment_id"],
+            nodes_executed=res["written_nodes"],
+            failed_nodes=res["failed_nodes"],
+            status="PARTIAL" if res["failed_nodes"] else "COMMITTED",
             started_at=started_at,
-            ended_at=ended_at,
-            duration_ms=duration_ms,
+            ended_at=now_timestamp(),
+            duration_ms=(time.perf_counter() - t0) * 1000,
             before_data=None,
-            after_data=dict(payload),
+            after_data=res["after_data"],
         )
 
-        self.replication_hook.after_write("INSERT", written_nodes, failed_nodes, payload)
         return {
-            "payment": dict(payload),
-            "written_nodes": written_nodes,
-            "failed_nodes": failed_nodes,
+            "payment": res["payment"],
+            "primary_node": res["primary_node"],
+            "written_nodes": res["written_nodes"],
+            "failed_nodes": res["failed_nodes"],
             "tx": tx_entry,
         }
 

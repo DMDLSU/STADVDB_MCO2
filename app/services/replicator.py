@@ -8,6 +8,7 @@ from uuid import uuid4
 from db.connection_manager import NodeConnectionManager
 from services.conflict_resolver import LastWriterWinsResolver
 from services.hooks import RecoveryHook
+from services.replication_log import ReplicationLogStore
 from sharding.router import ShardRouter
 
 
@@ -48,6 +49,7 @@ class ReplicationResult:
     skipped: bool = False
     reason: str | None = None
     error: str | None = None
+    log_id: int | None = None
 
 
 class Replicator:
@@ -73,14 +75,30 @@ class Replicator:
         router: ShardRouter,
         recovery_hook: RecoveryHook | None = None,
         conflict_resolver: LastWriterWinsResolver | None = None,
+        replication_log: ReplicationLogStore | None = None,
     ):
         self.conn_manager = conn_manager
         self.router = router
         self.recovery_hook = recovery_hook or RecoveryHook()
         self.conflict_resolver = conflict_resolver or LastWriterWinsResolver()
+        self.replication_log = replication_log
         self._lock = Lock()
         # target_node -> set of applied change_ids
         self._applied_changes: dict[str, set[str]] = {}
+
+    @staticmethod
+    def change_from_log_entry(entry: dict[str, Any]) -> ReplicationChange:
+        """Build a ReplicationChange from a row returned by ReplicationLogStore."""
+        return ReplicationChange(
+            table=entry["table_name"],
+            row_key=int(entry["row_key"]),
+            store_id=int(entry["store_id"]),
+            operation=str(entry["operation"]).upper(),
+            source_node=entry["source_node"],
+            new_values=entry.get("new_values"),
+            change_id=entry["change_id"],
+            timestamp=float(entry["version_ts"]),
+        )
 
     @staticmethod
     def _begin_transaction(conn) -> None:
@@ -108,11 +126,52 @@ class Replicator:
             operation=change.operation,
         )
 
+    def _safe_log_start(
+        self, target_node: str, change: ReplicationChange, log_id: int | None
+    ) -> int | None:
+        if self.replication_log is None:
+            return log_id
+        try:
+            if log_id is None:
+                return self.replication_log.create_pending(
+                    change_id=change.change_id,
+                    source_node=change.source_node,
+                    target_node=target_node,
+                    table_name=change.table,
+                    row_key=change.row_key,
+                    store_id=change.store_id,
+                    operation=change.operation,
+                    new_values=change.new_values,
+                    version_ts=change.timestamp,
+                )
+            self.replication_log.increment_attempt(change.source_node, log_id)
+            return log_id
+        except Exception:
+            return log_id
+
+    def _safe_log_finish(
+        self,
+        source_node: str,
+        log_id: int | None,
+        success: bool,
+        error: str | None = None,
+    ) -> None:
+        if self.replication_log is None or log_id is None:
+            return
+        try:
+            if success:
+                self.replication_log.mark_success(source_node, log_id)
+            else:
+                self.replication_log.mark_failed(source_node, log_id, error or "Unknown error")
+        except Exception:
+            pass
+
     def apply_to_node(
         self,
         target_node: str,
         change: ReplicationChange,
         isolation_level: str | None = None,
+        log_id: int | None = None,
     ) -> ReplicationResult:
         """Apply a single ReplicationChange on target_node. Never raises on DB failure."""
         if change.table not in self.ALLOWED_TABLES:
@@ -121,15 +180,20 @@ class Replicator:
                 change_id=change.change_id,
                 success=False,
                 error=f"Unsupported table: {change.table}",
+                log_id=log_id,
             )
 
+        log_id = self._safe_log_start(target_node, change, log_id)
+
         if self._is_duplicate_change(target_node, change.change_id):
+            self._safe_log_finish(change.source_node, log_id, success=True)
             return ReplicationResult(
                 target_node=target_node,
                 change_id=change.change_id,
                 success=True,
                 skipped=True,
                 reason="duplicate_change_id",
+                log_id=log_id,
             )
 
         op = change.operation.upper()
@@ -162,12 +226,14 @@ class Replicator:
             )
             if not should_apply:
                 conn.rollback()
+                self._safe_log_finish(change.source_node, log_id, success=True)
                 return ReplicationResult(
                     target_node=target_node,
                     change_id=change.change_id,
                     success=True,
                     skipped=True,
                     reason=f"conflict_lww:{conflict.reason}",
+                    log_id=log_id,
                 )
 
             if op == "UPDATE":
@@ -213,11 +279,13 @@ class Replicator:
 
             conn.commit()
             self._mark_applied(target_node, change)
+            self._safe_log_finish(change.source_node, log_id, success=True)
             return ReplicationResult(
                 target_node=target_node,
                 change_id=change.change_id,
                 success=True,
                 skipped=False,
+                log_id=log_id,
             )
         except Exception as exc:
             if conn is not None:
@@ -225,12 +293,14 @@ class Replicator:
                     conn.rollback()
                 except Exception:
                     pass
+            self._safe_log_finish(change.source_node, log_id, success=False, error=str(exc))
             self.recovery_hook.on_write_failure(target_node, op, payload, exc)
             return ReplicationResult(
                 target_node=target_node,
                 change_id=change.change_id,
                 success=False,
                 error=str(exc),
+                log_id=log_id,
             )
         finally:
             if cursor is not None:
