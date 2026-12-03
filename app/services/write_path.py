@@ -106,6 +106,7 @@ class WritePath:
         tx_ref: str,
         customer_name: str | None = None,
         amount: Decimal | None = None,
+        hold_ms: int = 0,
     ) -> tuple[dict, dict | None]:
         """Open tx on primary_node, lock row with FOR UPDATE, apply change, commit (or rollback)."""
         conn = None
@@ -176,6 +177,10 @@ class WritePath:
             else:
                 raise ValueError(f"Unsupported write operation: {operation}")
 
+            # Optional pre-commit hold to force transaction overlaps in concurrency tests
+            if hold_ms > 0:
+                time.sleep(hold_ms / 1000.0)
+
             # Async commit-first: commit primary before triggering replication
             conn.commit()
             self._emit_event(
@@ -213,6 +218,26 @@ class WritePath:
             if conn is not None:
                 conn.close()
 
+    def _record_primary_commit(
+        self,
+        primary_node: str,
+        operation: str,
+        payment_id: int,
+    ) -> tuple[str, float]:
+        """Generate (change_id, commit_ts) and record primary commit immediately at commit time."""
+        change_id = uuid4().hex
+        commit_ts = time.time()
+        self.replicator.conflict_resolver.record_commit(
+            node_id=primary_node,
+            table="store_payments",
+            row_key=int(payment_id),
+            timestamp=commit_ts,
+            source_node=primary_node,
+            change_id=change_id,
+            operation=operation.upper(),
+        )
+        return change_id, commit_ts
+
     def _trigger_replication(
         self,
         primary_node: str,
@@ -221,8 +246,10 @@ class WritePath:
         payload: dict,
         iso_level: str | None,
         tx_ref: str,
+        change_id: str,
+        commit_ts: float,
     ) -> tuple[list[str], list[str], str]:
-        """Record primary commit for LWW conflict checks, then delegate to Replicator."""
+        """Delegate committed change to Replicator."""
         change = ReplicationChange(
             table="store_payments",
             row_key=int(payload["payment_id"]),
@@ -230,18 +257,8 @@ class WritePath:
             operation=operation.upper(),
             source_node=primary_node,
             new_values=dict(payload) if operation.upper() != "DELETE" else None,
-            change_id=uuid4().hex,
-            timestamp=time.time(),
-        )
-        # Record primary commit so incoming concurrent writes to primary_node can be LWW-checked
-        self.replicator.conflict_resolver.record_commit(
-            node_id=primary_node,
-            table=change.table,
-            row_key=change.row_key,
-            timestamp=change.timestamp,
-            source_node=primary_node,
-            change_id=change.change_id,
-            operation=change.operation,
+            change_id=change_id,
+            timestamp=commit_ts,
         )
         results = self.replicator.replicate_change(
             change,
@@ -338,6 +355,9 @@ class WritePath:
             "amount": float(amount),
             "payment_date": date_str,
         }
+        change_id, commit_ts = self._record_primary_commit(
+            primary_node, "INSERT", payment_id
+        )
 
         replicated_nodes, failed_nodes, change_id = self._trigger_replication(
             primary_node=primary_node,
@@ -346,6 +366,8 @@ class WritePath:
             payload=dict(after_data),
             iso_level=iso_level,
             tx_ref=tx_ref,
+            change_id=change_id,
+            commit_ts=commit_ts,
         )
 
         written_nodes = [primary_node, *replicated_nodes]
@@ -372,6 +394,8 @@ class WritePath:
         store_id: int,
         customer_name: str,
         amount: Decimal,
+        hold_ms: int = 0,
+        replication_delay_ms: int = 0,
     ) -> dict:
         primary_node = self.router.get_primary_write_node(self.current_node, store_id)
         replication_targets = self.router.get_replication_targets(
@@ -397,7 +421,14 @@ class WritePath:
             tx_ref=tx_ref,
             customer_name=customer_name,
             amount=amount,
+            hold_ms=hold_ms,
         )
+        change_id, commit_ts = self._record_primary_commit(
+            primary_node, "UPDATE", payment_id
+        )
+
+        if replication_delay_ms > 0:
+            time.sleep(replication_delay_ms / 1000.0)
 
         replicated_nodes, failed_nodes, change_id = self._trigger_replication(
             primary_node=primary_node,
@@ -406,6 +437,8 @@ class WritePath:
             payload=dict(after_data),
             iso_level=iso_level,
             tx_ref=tx_ref,
+            change_id=change_id,
+            commit_ts=commit_ts,
         )
 
         written_nodes = [primary_node, *replicated_nodes]
@@ -426,7 +459,13 @@ class WritePath:
             "payment": dict(after_data),
         }
 
-    def execute_delete(self, payment_id: int, store_id: int) -> dict:
+    def execute_delete(
+        self,
+        payment_id: int,
+        store_id: int,
+        hold_ms: int = 0,
+        replication_delay_ms: int = 0,
+    ) -> dict:
         primary_node = self.router.get_primary_write_node(self.current_node, store_id)
         replication_targets = self.router.get_replication_targets(
             primary_node, store_id
@@ -447,7 +486,14 @@ class WritePath:
             payment_id=payment_id,
             iso_level=iso_level,
             tx_ref=tx_ref,
+            hold_ms=hold_ms,
         )
+        change_id, commit_ts = self._record_primary_commit(
+            primary_node, "DELETE", payment_id
+        )
+
+        if replication_delay_ms > 0:
+            time.sleep(replication_delay_ms / 1000.0)
 
         replicated_nodes, failed_nodes, change_id = self._trigger_replication(
             primary_node=primary_node,
@@ -456,6 +502,8 @@ class WritePath:
             payload=dict(payload),
             iso_level=iso_level,
             tx_ref=tx_ref,
+            change_id=change_id,
+            commit_ts=commit_ts,
         )
 
         written_nodes = [primary_node, *replicated_nodes]

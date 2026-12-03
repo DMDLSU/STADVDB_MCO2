@@ -295,6 +295,25 @@ class Replicator:
                             change.row_key,
                         ),
                     )
+                elif "payment_date" in change.new_values:
+                    # Upsert if a winning UPDATE arrives after a losing DELETE removed the row
+                    cursor.execute(
+                        "INSERT INTO store_payments "
+                        "(payment_id, customer_name, store_id, amount, payment_date) "
+                        "VALUES (%s, %s, %s, %s, %s) "
+                        "ON DUPLICATE KEY UPDATE "
+                        "customer_name = VALUES(customer_name), "
+                        "store_id = VALUES(store_id), "
+                        "amount = VALUES(amount), "
+                        "payment_date = VALUES(payment_date)",
+                        (
+                            change.row_key,
+                            change.new_values["customer_name"],
+                            int(change.store_id),
+                            Decimal(str(change.new_values["amount"])),
+                            change.new_values["payment_date"],
+                        ),
+                    )
             elif op == "DELETE":
                 cursor.execute(
                     "DELETE FROM store_payments WHERE payment_id = %s",
