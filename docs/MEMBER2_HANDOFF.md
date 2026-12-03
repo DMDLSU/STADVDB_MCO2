@@ -353,24 +353,3 @@ FUNCTION apply_to_node(target_node, change, isolation_level, log_id=NULL):
 
 ---
 
-## 11. AI Usage & Significant Prompts Log (For Presentation Defense)
-
-AI assistance (Antigravity) was used as an interactive coding and documentation partner during Member 2's implementation. Every architectural decision (async commit-first, cross-partition forwarding to Central, schema-preserving idempotency, LWW with node-priority tie-breaker, per-node MySQL `replication_log`, live isolation switcher) was explicitly selected by Member 2, and all generated code was verified with automated unit tests (`40/40` passing via `pytest`).
-
-### Where AI Was Used
-1. **Environment & Config Refactoring (`app/config.py`, `app/.env.example`):** Replaced hard-coded hosts/ports with per-node `.env` overrides (`NODE{1,2,3}_HOST`, `NODE{1,2,3}_PORT`, `APP_ENV=custom`).
-2. **Core Distributed Components:** Implemented `ShardRouter` extensions (`app/sharding/router.py`), `WritePath` (`app/services/write_path.py`), `Replicator` (`app/services/replicator.py`), `LastWriterWinsResolver` (`app/services/conflict_resolver.py`), and `ReplicationLogStore` (`app/services/replication_log.py`).
-3. **Observability & Concurrency Tooling:** Built the `/transactions` UI (`app/templates/transactions.html`, `app/services/tx_logger.py`), `ConfigurableReplicationHook`, `TxEventLogger`, and the multi-threaded concurrency harness (`app/scripts/simulate_concurrency.py`).
-4. **Unit Testing & Documentation:** Wrote 40 unit tests across `app/tests/` (which also caught a real LWW timestamping bug where `commit_ts` was recorded after `replication_delay_ms` instead of at primary commit time) and drafted `docs/justification.md`, `docs/isolation_level_experiments.md`, `docs/data_transparency_write_up.md`, and `docs/MEMBER2_HANDOFF.md`.
-
-### Significant Prompts Used
-1. *"First fix this: Still hard-coded: The actual per-node hosts and ports (CLOUD_NODES and LOCAL_NODES) are hard-coded in app/config.py:17-27, and there are no per-node env overrides."*
-2. *"Next can you build a simple UI that shows which node ran a transaction, its start and end, and the data seen before and after."*
-3. *"Next you will be coding four pieces: a router, a write path, a replication step, and a log. First is to focus in coding the partition router... Both the write path and the replicator call it, so write it once and reuse it."*
-4. *"Next is to create the Write path (the transaction function)... Request arrives at Node 2 or 3: open a local transaction, lock the row, apply the change, then trigger replication to central... Request arrives at central... decide when to commit relative to replication (sync vs. async)... handles rollback if any step fails."* -> Selected **Async commit-first** and **cross-partition forwarding to Central (`node1`)**.
-5. *"Next is to create the replication step... runs inside a transaction on the target, with the same locking rule as the source... returns success or failure without crashing... needs idempotency."* -> Selected **schema-preserving `change_id` + `timestamp` idempotency** and **immediate structured result return**.
-6. *"Next, is to create the Conflict handling... runs on the target node during replication... define what happens to the loser."* -> Selected **Last-Writer-Wins (LWW) with `node1 > node2 > node3` tie-breaker** and **silently skip loser + log conflict**.
-7. *"Next is to create a Replication log... Write the entry before the replication attempt as pending, then update it to success or failed."* -> Selected **per-node MySQL `replication_log` on `source_node`** and **routing `INSERT` through `WritePath` + `Replicator`**.
-8. *"Next, I want to create Supporting pieces: a config for the isolation level... short, consistent logging of each transaction's start, lock acquired, commit and replication result."*
-9. *"Next, I want to Simulate the 3 concurrency cases... Build the concurrent-run harness first... Case 1, Case 2, Case 3... After each run, query all 3 nodes and confirm they agree."*
-10. *"Write justification.md, isolation_level_experiments.md, data_transparency_write_up.md, and separate Member 3 and Member 4 handoffs in MEMBER2_HANDOFF.md."*
