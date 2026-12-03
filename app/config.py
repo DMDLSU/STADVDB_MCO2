@@ -14,19 +14,42 @@ DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_CONNECT_TIMEOUT = int(os.getenv("DB_CONNECT_TIMEOUT", "3"))
 DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "5"))
 
+NODE_LABELS = {
+    "node1": "Central (Full)",
+    "node2": "Store 1 Fragment",
+    "node3": "Store 2 Fragment",
+}
+
 CLOUD_NODES = {
-    "node1": {"host": "10.20.201.6", "port": 3306, "label": "Central (Full)"},
-    "node2": {"host": "10.20.201.7", "port": 3306, "label": "Store 1 Fragment"},
-    "node3": {"host": "10.20.201.8", "port": 3306, "label": "Store 2 Fragment"},
+    "node1": {"host": "10.20.201.6", "port": 3306, "label": NODE_LABELS["node1"]},
+    "node2": {"host": "10.20.201.7", "port": 3306, "label": NODE_LABELS["node2"]},
+    "node3": {"host": "10.20.201.8", "port": 3306, "label": NODE_LABELS["node3"]},
 }
 
 LOCAL_NODES = {
-    "node1": {"host": "103.231.240.136", "port": 61261, "label": "Central (Full)"},
-    "node2": {"host": "103.231.240.136", "port": 61262, "label": "Store 1 Fragment"},
-    "node3": {"host": "103.231.240.136", "port": 61263, "label": "Store 2 Fragment"},
+    "node1": {"host": "103.231.240.136", "port": 61261, "label": NODE_LABELS["node1"]},
+    "node2": {"host": "103.231.240.136", "port": 61262, "label": NODE_LABELS["node2"]},
+    "node3": {"host": "103.231.240.136", "port": 61263, "label": NODE_LABELS["node3"]},
 }
 
 VALID_NODES = ("node1", "node2", "node3")
+
+
+def _env_str(key: str, default: str | None = None) -> str | None:
+    val = os.getenv(key)
+    if val is None or val.strip() == "":
+        return default
+    return val.strip()
+
+
+def _env_int(key: str, default: int | None = None) -> int | None:
+    val = os.getenv(key)
+    if val is None or val.strip() == "":
+        return default
+    try:
+        return int(val.strip())
+    except ValueError as exc:
+        raise ValueError(f"Invalid integer for {key}: {val!r}") from exc
 
 
 def get_node_configs(app_env: str | None = None) -> dict:
@@ -35,19 +58,46 @@ def get_node_configs(app_env: str | None = None) -> dict:
         base = CLOUD_NODES
     elif env == "local":
         base = LOCAL_NODES
+    elif env == "custom":
+        base = {
+            node_id: {"host": None, "port": None, "label": NODE_LABELS[node_id]}
+            for node_id in VALID_NODES
+        }
     else:
         raise ValueError(f"Unsupported APP_ENV: {env}")
 
+    default_db_name = _env_str("DB_NAME", DB_NAME)
+    default_db_user = _env_str("DB_USER", DB_USER)
+    default_db_password = os.getenv("DB_PASSWORD", DB_PASSWORD)
+    default_timeout = _env_int("DB_CONNECT_TIMEOUT", DB_CONNECT_TIMEOUT)
+
     configs = {}
-    for node_id, info in base.items():
+    for node_id in VALID_NODES:
+        info = base[node_id]
+        prefix = node_id.upper()
+
+        host = _env_str(f"{prefix}_HOST", info["host"])
+        port = _env_int(f"{prefix}_PORT", info["port"])
+        if not host or port is None:
+            raise ValueError(
+                f"Missing host or port for {node_id}. "
+                f"Set {prefix}_HOST and {prefix}_PORT in .env."
+            )
+
+        node_password = os.getenv(f"{prefix}_PASSWORD")
+        if node_password is None:
+            node_password = default_db_password
+
         configs[node_id] = {
-            "host": info["host"],
-            "port": info["port"],
-            "label": info["label"],
-            "user": DB_USER,
-            "password": DB_PASSWORD,
-            "database": DB_NAME,
-            "connection_timeout": DB_CONNECT_TIMEOUT,
+            "host": host,
+            "port": port,
+            "label": _env_str(f"{prefix}_LABEL", info["label"]),
+            "user": _env_str(f"{prefix}_USER", default_db_user),
+            "password": node_password,
+            "database": _env_str(f"{prefix}_DB", default_db_name),
+            "connection_timeout": _env_int(
+                f"{prefix}_CONNECT_TIMEOUT", default_timeout
+            ),
         }
     return configs
 
