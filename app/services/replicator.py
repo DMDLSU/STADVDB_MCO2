@@ -6,6 +6,7 @@ from typing import Any
 from uuid import uuid4
 
 from db.connection_manager import NodeConnectionManager
+from services.conflict_resolver import LastWriterWinsResolver
 from services.hooks import RecoveryHook
 from sharding.router import ShardRouter
 
@@ -71,15 +72,15 @@ class Replicator:
         conn_manager: NodeConnectionManager,
         router: ShardRouter,
         recovery_hook: RecoveryHook | None = None,
+        conflict_resolver: LastWriterWinsResolver | None = None,
     ):
         self.conn_manager = conn_manager
         self.router = router
         self.recovery_hook = recovery_hook or RecoveryHook()
+        self.conflict_resolver = conflict_resolver or LastWriterWinsResolver()
         self._lock = Lock()
         # target_node -> set of applied change_ids
         self._applied_changes: dict[str, set[str]] = {}
-        # (target_node, table, row_key) -> latest applied timestamp
-        self._latest_row_ts: dict[tuple[str, str, int], float] = {}
 
     @staticmethod
     def _begin_transaction(conn) -> None:
@@ -89,28 +90,23 @@ class Replicator:
             if not in_tx:
                 start_tx()
 
-    def _check_idempotency(
-        self, target_node: str, change: ReplicationChange
-    ) -> str | None:
-        """Return skip reason if duplicate or stale, else None."""
+    def _is_duplicate_change(self, target_node: str, change_id: str) -> bool:
         with self._lock:
             applied = self._applied_changes.get(target_node)
-            if applied and change.change_id in applied:
-                return "duplicate_change_id"
-
-            row_token = (target_node, change.table, change.row_key)
-            latest_ts = self._latest_row_ts.get(row_token)
-            if latest_ts is not None and change.timestamp < latest_ts:
-                return "stale_timestamp"
-        return None
+            return bool(applied and change_id in applied)
 
     def _mark_applied(self, target_node: str, change: ReplicationChange) -> None:
         with self._lock:
             self._applied_changes.setdefault(target_node, set()).add(change.change_id)
-            row_token = (target_node, change.table, change.row_key)
-            prev_ts = self._latest_row_ts.get(row_token)
-            if prev_ts is None or change.timestamp >= prev_ts:
-                self._latest_row_ts[row_token] = change.timestamp
+        self.conflict_resolver.record_commit(
+            node_id=target_node,
+            table=change.table,
+            row_key=change.row_key,
+            timestamp=change.timestamp,
+            source_node=change.source_node,
+            change_id=change.change_id,
+            operation=change.operation,
+        )
 
     def apply_to_node(
         self,
@@ -127,14 +123,13 @@ class Replicator:
                 error=f"Unsupported table: {change.table}",
             )
 
-        skip_reason = self._check_idempotency(target_node, change)
-        if skip_reason is not None:
+        if self._is_duplicate_change(target_node, change.change_id):
             return ReplicationResult(
                 target_node=target_node,
                 change_id=change.change_id,
                 success=True,
                 skipped=True,
-                reason=skip_reason,
+                reason="duplicate_change_id",
             )
 
         op = change.operation.upper()
@@ -148,16 +143,36 @@ class Replicator:
             self._begin_transaction(conn)
             cursor = conn.cursor(dictionary=True)
 
+            # Lock the target row before evaluating LWW conflict resolution
+            cursor.execute(
+                "SELECT payment_id, customer_name, store_id, amount, payment_date "
+                "FROM store_payments WHERE payment_id = %s FOR UPDATE",
+                (change.row_key,),
+            )
+            existing = cursor.fetchone()
+
+            should_apply, conflict = self.conflict_resolver.evaluate(
+                target_node=target_node,
+                table=change.table,
+                row_key=change.row_key,
+                incoming_timestamp=change.timestamp,
+                incoming_source_node=change.source_node,
+                incoming_change_id=change.change_id,
+                incoming_operation=op,
+            )
+            if not should_apply:
+                conn.rollback()
+                return ReplicationResult(
+                    target_node=target_node,
+                    change_id=change.change_id,
+                    success=True,
+                    skipped=True,
+                    reason=f"conflict_lww:{conflict.reason}",
+                )
+
             if op == "UPDATE":
                 if not change.new_values:
                     raise ValueError("UPDATE replication requires new_values.")
-                # Lock target row with the same FOR UPDATE rule as the source
-                cursor.execute(
-                    "SELECT payment_id, customer_name, store_id, amount, payment_date "
-                    "FROM store_payments WHERE payment_id = %s FOR UPDATE",
-                    (change.row_key,),
-                )
-                existing = cursor.fetchone()
                 if existing is not None:
                     cursor.execute(
                         "UPDATE store_payments SET customer_name = %s, amount = %s "
@@ -169,12 +184,6 @@ class Replicator:
                         ),
                     )
             elif op == "DELETE":
-                # Lock target row if present, then delete (0 rows affected is idempotent)
-                cursor.execute(
-                    "SELECT payment_id FROM store_payments WHERE payment_id = %s FOR UPDATE",
-                    (change.row_key,),
-                )
-                cursor.fetchone()
                 cursor.execute(
                     "DELETE FROM store_payments WHERE payment_id = %s",
                     (change.row_key,),

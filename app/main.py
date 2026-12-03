@@ -323,6 +323,7 @@ def api_list_transactions():
     return {
         "current_node": CURRENT_NODE,
         "transactions": tx_logger.list_entries(),
+        "conflicts": payment_service.write_path.replicator.conflict_resolver.list_conflicts(),
     }
 
 

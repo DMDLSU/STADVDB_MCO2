@@ -235,7 +235,7 @@ def test_idempotency_stale_timestamp_does_not_overwrite_newer_change():
     res_old = rep.apply_to_node("node2", older)
     assert res_old.success is True
     assert res_old.skipped is True
-    assert res_old.reason == "stale_timestamp"
+    assert res_old.reason == "conflict_lww:older_timestamp"
     assert cm.store["node2"][1]["customer_name"] == "NEWER"
     assert cm.store["node2"][1]["amount"] == Decimal("20.00")
 

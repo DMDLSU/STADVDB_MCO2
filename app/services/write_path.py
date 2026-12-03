@@ -147,7 +147,7 @@ class WritePath:
         payload: dict,
         iso_level: str | None,
     ) -> tuple[list[str], list[str], str]:
-        """Build a ReplicationChange and delegate to Replicator."""
+        """Record primary commit for LWW conflict checks, then delegate to Replicator."""
         change = ReplicationChange(
             table="store_payments",
             row_key=int(payload["payment_id"]),
@@ -157,6 +157,16 @@ class WritePath:
             new_values=dict(payload) if operation.upper() != "DELETE" else None,
             change_id=uuid4().hex,
             timestamp=time.time(),
+        )
+        # Record primary commit so incoming concurrent writes to primary_node can be LWW-checked
+        self.replicator.conflict_resolver.record_commit(
+            node_id=primary_node,
+            table=change.table,
+            row_key=change.row_key,
+            timestamp=change.timestamp,
+            source_node=primary_node,
+            change_id=change.change_id,
+            operation=change.operation,
         )
         results = self.replicator.replicate_change(
             change, target_nodes=replication_targets, isolation_level=iso_level
