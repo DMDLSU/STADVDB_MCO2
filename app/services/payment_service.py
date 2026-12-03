@@ -5,6 +5,7 @@ import time
 
 from db.connection_manager import NodeConnectionManager
 from services.hooks import RecoveryHook, ReplicationHook
+from services.tx_event_log import TxEventLogger
 from services.tx_logger import TransactionLogger, now_timestamp
 from services.write_path import WritePath
 from sharding.router import ShardRouter
@@ -20,6 +21,7 @@ class PaymentService:
         recovery_hook: RecoveryHook | None = None,
         tx_logger: TransactionLogger | None = None,
         write_path: WritePath | None = None,
+        event_logger: TxEventLogger | None = None,
     ):
         self.conn_manager = conn_manager
         self.router = router
@@ -27,12 +29,14 @@ class PaymentService:
         self.replication_hook = replication_hook or ReplicationHook()
         self.recovery_hook = recovery_hook or RecoveryHook()
         self.tx_logger = tx_logger or TransactionLogger()
+        self.event_logger = event_logger
         self.write_path = write_path or WritePath(
             conn_manager=self.conn_manager,
             router=self.router,
             current_node=self.current_node,
             replication_hook=self.replication_hook,
             recovery_hook=self.recovery_hook,
+            event_logger=self.event_logger,
         )
 
     def _format_row(self, row: dict) -> dict:
@@ -220,6 +224,11 @@ class PaymentService:
         any_reachable = False
         nodes_tried_ok = []
         failed_nodes = []
+        tx_ref = (
+            self.event_logger.next_tx_ref()
+            if (log_tx and self.event_logger is not None)
+            else None
+        )
 
         for node_id in candidates:
             conn = None
@@ -227,6 +236,15 @@ class PaymentService:
             try:
                 self.recovery_hook.before_node_operation(node_id, "READ")
                 conn = self.conn_manager.get_connection(node_id, iso_level)
+                if tx_ref is not None:
+                    self.event_logger.emit(
+                        node=node_id,
+                        tx_ref=tx_ref,
+                        operation="READ",
+                        event="TX_START",
+                        row_key=payment_id,
+                        isolation_level=iso_level,
+                    )
                 cursor = conn.cursor(dictionary=True)
                 cursor.execute(
                     "SELECT payment_id, customer_name, store_id, amount, payment_date "
@@ -235,6 +253,16 @@ class PaymentService:
                 )
                 row = cursor.fetchone()
                 conn.commit()
+                if tx_ref is not None:
+                    self.event_logger.emit(
+                        node=node_id,
+                        tx_ref=tx_ref,
+                        operation="READ",
+                        event="COMMIT",
+                        row_key=payment_id,
+                        isolation_level=iso_level,
+                        detail="found" if row is not None else "not_found",
+                    )
                 any_reachable = True
                 nodes_tried_ok.append(node_id)
                 if row is not None:

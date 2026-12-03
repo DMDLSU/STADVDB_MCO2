@@ -1,3 +1,13 @@
+from threading import Lock
+
+VALID_ISOLATION_LEVELS = (
+    "READ UNCOMMITTED",
+    "READ COMMITTED",
+    "REPEATABLE READ",
+    "SERIALIZABLE",
+)
+
+
 class ReplicationHook:
     def get_isolation_level(self, operation: str) -> str | None:
         return None
@@ -22,6 +32,30 @@ class ReplicationHook:
         payload: dict,
     ) -> None:
         pass
+
+
+class ConfigurableReplicationHook(ReplicationHook):
+    """Thread-safe ReplicationHook with runtime-switchable isolation level."""
+
+    def __init__(self, isolation_level: str = "REPEATABLE READ"):
+        self._lock = Lock()
+        self._isolation_level: str = "REPEATABLE READ"
+        self.set_isolation_level(isolation_level)
+
+    def get_isolation_level(self, operation: str) -> str:
+        with self._lock:
+            return self._isolation_level
+
+    def set_isolation_level(self, level: str) -> str:
+        normalized = level.strip().upper()
+        if normalized not in VALID_ISOLATION_LEVELS:
+            raise ValueError(
+                f"Invalid isolation level: {level!r}. "
+                f"Expected one of {', '.join(VALID_ISOLATION_LEVELS)}."
+            )
+        with self._lock:
+            self._isolation_level = normalized
+            return self._isolation_level
 
 
 class RecoveryHook:

@@ -6,6 +6,7 @@ from uuid import uuid4
 from db.connection_manager import NodeConnectionManager
 from services.hooks import RecoveryHook, ReplicationHook
 from services.replicator import ReplicationChange, Replicator
+from services.tx_event_log import TxEventLogger
 from sharding.router import ShardRouter
 
 
@@ -31,17 +32,47 @@ class WritePath:
         replication_hook: ReplicationHook | None = None,
         recovery_hook: RecoveryHook | None = None,
         replicator: Replicator | None = None,
+        event_logger: TxEventLogger | None = None,
     ):
         self.conn_manager = conn_manager
         self.router = router
         self.current_node = current_node
         self.replication_hook = replication_hook or ReplicationHook()
         self.recovery_hook = recovery_hook or RecoveryHook()
+        self.event_logger = event_logger
         self.replicator = replicator or Replicator(
             conn_manager=self.conn_manager,
             router=self.router,
             recovery_hook=self.recovery_hook,
+            event_logger=self.event_logger,
         )
+
+    def _next_tx_ref(self) -> str:
+        if self.event_logger is not None:
+            return self.event_logger.next_tx_ref()
+        return uuid4().hex[:8]
+
+    def _emit_event(
+        self,
+        *,
+        node: str,
+        tx_ref: str,
+        operation: str,
+        event: str,
+        row_key: int | None,
+        isolation_level: str | None,
+        detail: str | None = None,
+    ) -> None:
+        if self.event_logger is not None:
+            self.event_logger.emit(
+                node=node,
+                tx_ref=tx_ref,
+                operation=operation,
+                event=event,
+                row_key=row_key,
+                isolation_level=isolation_level,
+                detail=detail,
+            )
 
     @staticmethod
     def _format_row(row: dict) -> dict:
@@ -72,6 +103,7 @@ class WritePath:
         operation: str,
         payment_id: int,
         iso_level: str | None,
+        tx_ref: str,
         customer_name: str | None = None,
         amount: Decimal | None = None,
     ) -> tuple[dict, dict | None]:
@@ -84,6 +116,14 @@ class WritePath:
             )
             conn = self.conn_manager.get_connection(primary_node, iso_level)
             self._begin_transaction(conn)
+            self._emit_event(
+                node=primary_node,
+                tx_ref=tx_ref,
+                operation=operation,
+                event="TX_START",
+                row_key=payment_id,
+                isolation_level=iso_level,
+            )
             cursor = conn.cursor(dictionary=True)
 
             # Lock the target row inside the transaction before modifying it
@@ -95,8 +135,25 @@ class WritePath:
             locked_row = cursor.fetchone()
             if locked_row is None:
                 conn.rollback()
+                self._emit_event(
+                    node=primary_node,
+                    tx_ref=tx_ref,
+                    operation=operation,
+                    event="ROLLBACK",
+                    row_key=payment_id,
+                    isolation_level=iso_level,
+                    detail="not_found",
+                )
                 raise LookupError(f"Payment {payment_id} not found on {primary_node}.")
 
+            self._emit_event(
+                node=primary_node,
+                tx_ref=tx_ref,
+                operation=operation,
+                event="LOCK_ACQUIRED",
+                row_key=payment_id,
+                isolation_level=iso_level,
+            )
             before_data = self._format_row(locked_row)
 
             if operation == "UPDATE":
@@ -121,6 +178,14 @@ class WritePath:
 
             # Async commit-first: commit primary before triggering replication
             conn.commit()
+            self._emit_event(
+                node=primary_node,
+                tx_ref=tx_ref,
+                operation=operation,
+                event="COMMIT",
+                row_key=payment_id,
+                isolation_level=iso_level,
+            )
             return before_data, after_data
         except LookupError:
             raise
@@ -130,6 +195,15 @@ class WritePath:
                     conn.rollback()
                 except Exception:
                     pass
+            self._emit_event(
+                node=primary_node,
+                tx_ref=tx_ref,
+                operation=operation,
+                event="ROLLBACK",
+                row_key=payment_id,
+                isolation_level=iso_level,
+                detail=f"error={exc}",
+            )
             raise RuntimeError(
                 f"Primary {operation} transaction failed on {primary_node}: {exc}"
             ) from exc
@@ -146,6 +220,7 @@ class WritePath:
         operation: str,
         payload: dict,
         iso_level: str | None,
+        tx_ref: str,
     ) -> tuple[list[str], list[str], str]:
         """Record primary commit for LWW conflict checks, then delegate to Replicator."""
         change = ReplicationChange(
@@ -169,7 +244,10 @@ class WritePath:
             operation=change.operation,
         )
         results = self.replicator.replicate_change(
-            change, target_nodes=replication_targets, isolation_level=iso_level
+            change,
+            target_nodes=replication_targets,
+            isolation_level=iso_level,
+            tx_ref=tx_ref,
         )
         replicated_nodes = [r.target_node for r in results if r.success]
         failed_nodes = [r.target_node for r in results if not r.success]
@@ -197,6 +275,7 @@ class WritePath:
         }
         self.replication_hook.before_write("INSERT", all_targets, pre_payload)
         iso_level = self.replication_hook.get_isolation_level("WRITE")
+        tx_ref = self._next_tx_ref()
 
         conn = None
         cursor = None
@@ -204,6 +283,14 @@ class WritePath:
             self.recovery_hook.before_node_operation(primary_node, "INSERT", pre_payload)
             conn = self.conn_manager.get_connection(primary_node, iso_level)
             self._begin_transaction(conn)
+            self._emit_event(
+                node=primary_node,
+                tx_ref=tx_ref,
+                operation="INSERT",
+                event="TX_START",
+                row_key=None,
+                isolation_level=iso_level,
+            )
             cursor = conn.cursor()
             cursor.execute(
                 "INSERT INTO store_payments (customer_name, store_id, amount, payment_date) "
@@ -212,12 +299,29 @@ class WritePath:
             )
             payment_id = int(cursor.lastrowid)
             conn.commit()
+            self._emit_event(
+                node=primary_node,
+                tx_ref=tx_ref,
+                operation="INSERT",
+                event="COMMIT",
+                row_key=payment_id,
+                isolation_level=iso_level,
+            )
         except Exception as exc:
             if conn is not None:
                 try:
                     conn.rollback()
                 except Exception:
                     pass
+            self._emit_event(
+                node=primary_node,
+                tx_ref=tx_ref,
+                operation="INSERT",
+                event="ROLLBACK",
+                row_key=None,
+                isolation_level=iso_level,
+                detail=f"error={exc}",
+            )
             raise RuntimeError(
                 f"Primary INSERT transaction failed on {primary_node}: {exc}"
             ) from exc
@@ -241,6 +345,7 @@ class WritePath:
             operation="INSERT",
             payload=dict(after_data),
             iso_level=iso_level,
+            tx_ref=tx_ref,
         )
 
         written_nodes = [primary_node, *replicated_nodes]
@@ -249,6 +354,7 @@ class WritePath:
         )
         return {
             "operation": "INSERT",
+            "tx_ref": tx_ref,
             "change_id": change_id,
             "primary_node": primary_node,
             "replication_targets": replication_targets,
@@ -281,12 +387,14 @@ class WritePath:
         }
         self.replication_hook.before_write("UPDATE", all_targets, pre_payload)
         iso_level = self.replication_hook.get_isolation_level("WRITE")
+        tx_ref = self._next_tx_ref()
 
         before_data, after_data = self._apply_primary_tx(
             primary_node=primary_node,
             operation="UPDATE",
             payment_id=payment_id,
             iso_level=iso_level,
+            tx_ref=tx_ref,
             customer_name=customer_name,
             amount=amount,
         )
@@ -297,6 +405,7 @@ class WritePath:
             operation="UPDATE",
             payload=dict(after_data),
             iso_level=iso_level,
+            tx_ref=tx_ref,
         )
 
         written_nodes = [primary_node, *replicated_nodes]
@@ -305,6 +414,7 @@ class WritePath:
         )
         return {
             "operation": "UPDATE",
+            "tx_ref": tx_ref,
             "change_id": change_id,
             "primary_node": primary_node,
             "replication_targets": replication_targets,
@@ -329,12 +439,14 @@ class WritePath:
         }
         self.replication_hook.before_write("DELETE", all_targets, payload)
         iso_level = self.replication_hook.get_isolation_level("WRITE")
+        tx_ref = self._next_tx_ref()
 
         before_data, _ = self._apply_primary_tx(
             primary_node=primary_node,
             operation="DELETE",
             payment_id=payment_id,
             iso_level=iso_level,
+            tx_ref=tx_ref,
         )
 
         replicated_nodes, failed_nodes, change_id = self._trigger_replication(
@@ -343,6 +455,7 @@ class WritePath:
             operation="DELETE",
             payload=dict(payload),
             iso_level=iso_level,
+            tx_ref=tx_ref,
         )
 
         written_nodes = [primary_node, *replicated_nodes]
@@ -351,6 +464,7 @@ class WritePath:
         )
         return {
             "operation": "DELETE",
+            "tx_ref": tx_ref,
             "change_id": change_id,
             "primary_node": primary_node,
             "replication_targets": replication_targets,

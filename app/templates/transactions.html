@@ -4,9 +4,21 @@
 
 {% block content %}
 <div class="card">
-    <h1>Run Transaction ({{ current_node }})</h1>
+    <div class="toolbar">
+        <h1>Run Transaction ({{ current_node }})</h1>
+        <form class="search-form" method="post" action="/transactions/isolation-level">
+            <label for="iso-select" style="font-size: 13px; font-weight: 500;">Isolation Level:</label>
+            <select id="iso-select" name="isolation_level">
+                {% for lvl in valid_isolation_levels %}
+                <option value="{{ lvl }}" {% if lvl == isolation_level %}selected{% endif %}>{{ lvl }}</option>
+                {% endfor %}
+            </select>
+            <button class="btn btn-secondary btn-sm" type="submit">Apply</button>
+        </form>
+    </div>
     <p class="meta-text">
         Execute a READ, UPDATE, or DELETE transaction by Payment ID on <strong>{{ current_node }}</strong>
+        (active isolation: <strong>{{ isolation_level }}</strong>)
         and inspect execution timing and before/after row snapshots.
     </p>
 
@@ -198,6 +210,18 @@
     </div>
     {% else %}
     <p class="meta-text">No transactions recorded on this node yet. Run one above or edit/add/delete a payment.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Interleaving Event Log (Step 3)</h2>
+    <p class="meta-text">
+        Chronological lifecycle events (<code>TX_START</code>, <code>LOCK_ACQUIRED</code>, <code>COMMIT</code>, <code>ROLLBACK</code>, <code>REPLICATE_*</code>). Also logged to stdout and available at <code>/api/tx-events</code>.
+    </p>
+    {% if tx_events %}
+    <div class="summary-box">{{ tx_events|join("\n") }}</div>
+    {% else %}
+    <p class="meta-text">No events recorded yet.</p>
     {% endif %}
 </div>
 

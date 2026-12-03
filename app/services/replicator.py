@@ -9,6 +9,7 @@ from db.connection_manager import NodeConnectionManager
 from services.conflict_resolver import LastWriterWinsResolver
 from services.hooks import RecoveryHook
 from services.replication_log import ReplicationLogStore
+from services.tx_event_log import TxEventLogger
 from sharding.router import ShardRouter
 
 
@@ -76,12 +77,14 @@ class Replicator:
         recovery_hook: RecoveryHook | None = None,
         conflict_resolver: LastWriterWinsResolver | None = None,
         replication_log: ReplicationLogStore | None = None,
+        event_logger: TxEventLogger | None = None,
     ):
         self.conn_manager = conn_manager
         self.router = router
         self.recovery_hook = recovery_hook or RecoveryHook()
         self.conflict_resolver = conflict_resolver or LastWriterWinsResolver()
         self.replication_log = replication_log
+        self.event_logger = event_logger
         self._lock = Lock()
         # target_node -> set of applied change_ids
         self._applied_changes: dict[str, set[str]] = {}
@@ -166,14 +169,38 @@ class Replicator:
         except Exception:
             pass
 
+    def _emit_event(
+        self,
+        *,
+        node: str,
+        tx_ref: str,
+        operation: str,
+        event: str,
+        row_key: int,
+        isolation_level: str | None,
+        detail: str | None = None,
+    ) -> None:
+        if self.event_logger is not None:
+            self.event_logger.emit(
+                node=node,
+                tx_ref=tx_ref,
+                operation=operation,
+                event=event,
+                row_key=row_key,
+                isolation_level=isolation_level,
+                detail=detail,
+            )
+
     def apply_to_node(
         self,
         target_node: str,
         change: ReplicationChange,
         isolation_level: str | None = None,
         log_id: int | None = None,
+        tx_ref: str | None = None,
     ) -> ReplicationResult:
         """Apply a single ReplicationChange on target_node. Never raises on DB failure."""
+        ref = tx_ref or change.change_id[:8]
         if change.table not in self.ALLOWED_TABLES:
             return ReplicationResult(
                 target_node=target_node,
@@ -187,6 +214,15 @@ class Replicator:
 
         if self._is_duplicate_change(target_node, change.change_id):
             self._safe_log_finish(change.source_node, log_id, success=True)
+            self._emit_event(
+                node=target_node,
+                tx_ref=ref,
+                operation=change.operation,
+                event="REPLICATE_SKIPPED",
+                row_key=change.row_key,
+                isolation_level=isolation_level,
+                detail="reason=duplicate_change_id",
+            )
             return ReplicationResult(
                 target_node=target_node,
                 change_id=change.change_id,
@@ -227,12 +263,22 @@ class Replicator:
             if not should_apply:
                 conn.rollback()
                 self._safe_log_finish(change.source_node, log_id, success=True)
+                reason = f"conflict_lww:{conflict.reason}"
+                self._emit_event(
+                    node=target_node,
+                    tx_ref=ref,
+                    operation=op,
+                    event="REPLICATE_SKIPPED",
+                    row_key=change.row_key,
+                    isolation_level=isolation_level,
+                    detail=f"reason={reason}",
+                )
                 return ReplicationResult(
                     target_node=target_node,
                     change_id=change.change_id,
                     success=True,
                     skipped=True,
-                    reason=f"conflict_lww:{conflict.reason}",
+                    reason=reason,
                     log_id=log_id,
                 )
 
@@ -280,6 +326,15 @@ class Replicator:
             conn.commit()
             self._mark_applied(target_node, change)
             self._safe_log_finish(change.source_node, log_id, success=True)
+            self._emit_event(
+                node=target_node,
+                tx_ref=ref,
+                operation=op,
+                event="REPLICATE_OK",
+                row_key=change.row_key,
+                isolation_level=isolation_level,
+                detail=f"from={change.source_node}",
+            )
             return ReplicationResult(
                 target_node=target_node,
                 change_id=change.change_id,
@@ -295,6 +350,15 @@ class Replicator:
                     pass
             self._safe_log_finish(change.source_node, log_id, success=False, error=str(exc))
             self.recovery_hook.on_write_failure(target_node, op, payload, exc)
+            self._emit_event(
+                node=target_node,
+                tx_ref=ref,
+                operation=op,
+                event="REPLICATE_FAILED",
+                row_key=change.row_key,
+                isolation_level=isolation_level,
+                detail=f"error={exc}",
+            )
             return ReplicationResult(
                 target_node=target_node,
                 change_id=change.change_id,
@@ -313,6 +377,7 @@ class Replicator:
         change: ReplicationChange,
         target_nodes: list[str] | None = None,
         isolation_level: str | None = None,
+        tx_ref: str | None = None,
     ) -> list[ReplicationResult]:
         """Replicate a ReplicationChange to its router-resolved (or explicit) target nodes."""
         targets = (
@@ -323,7 +388,12 @@ class Replicator:
             )
         )
         return [
-            self.apply_to_node(node_id, change, isolation_level=isolation_level)
+            self.apply_to_node(
+                node_id,
+                change,
+                isolation_level=isolation_level,
+                tx_ref=tx_ref,
+            )
             for node_id in targets
         ]
 

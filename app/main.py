@@ -7,12 +7,22 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from config import APP_ENV, BASE_DIR, CURRENT_NODE, NODE_CONFIGS
+from config import (
+    APP_ENV,
+    BASE_DIR,
+    CURRENT_NODE,
+    DB_ISOLATION_LEVEL,
+    NODE_CONFIGS,
+    TX_LOG_FILE,
+    VALID_ISOLATION_LEVELS,
+)
 from db.connection_manager import NodeConnectionManager
 from services.conflict_resolver import LastWriterWinsResolver
+from services.hooks import ConfigurableReplicationHook
 from services.payment_service import PaymentService
 from services.replication_log import ReplicationLogStore
 from services.replicator import Replicator
+from services.tx_event_log import TxEventLogger
 from services.tx_logger import TransactionLogger
 from services.write_path import WritePath
 from sharding.router import ShardRouter
@@ -25,6 +35,8 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 conn_manager = NodeConnectionManager(NODE_CONFIGS)
 router = ShardRouter()
 tx_logger = TransactionLogger()
+event_logger = TxEventLogger(log_file=TX_LOG_FILE or None)
+replication_hook = ConfigurableReplicationHook(isolation_level=DB_ISOLATION_LEVEL)
 conflict_resolver = LastWriterWinsResolver()
 replication_log = ReplicationLogStore(conn_manager)
 replicator = Replicator(
@@ -32,19 +44,24 @@ replicator = Replicator(
     router=router,
     conflict_resolver=conflict_resolver,
     replication_log=replication_log,
+    event_logger=event_logger,
 )
 write_path = WritePath(
     conn_manager=conn_manager,
     router=router,
     current_node=CURRENT_NODE,
+    replication_hook=replication_hook,
     replicator=replicator,
+    event_logger=event_logger,
 )
 payment_service = PaymentService(
     conn_manager,
     router,
     CURRENT_NODE,
+    replication_hook=replication_hook,
     tx_logger=tx_logger,
     write_path=write_path,
+    event_logger=event_logger,
 )
 
 
@@ -58,6 +75,10 @@ class PaymentCreate(BaseModel):
 class PaymentUpdate(BaseModel):
     customer_name: str
     amount: float
+
+
+class IsolationLevelUpdate(BaseModel):
+    isolation_level: str
 
 
 def _base_context(request: Request) -> dict:
@@ -276,11 +297,29 @@ def transactions_page(request: Request, msg: str = "", error: str = ""):
         {
             "tx_logs": logs,
             "latest_tx": logs[0] if logs else None,
+            "tx_events": event_logger.list_lines(limit=50),
+            "isolation_level": replication_hook.get_isolation_level("WRITE"),
+            "valid_isolation_levels": VALID_ISOLATION_LEVELS,
             "msg": msg,
             "error": error,
         }
     )
     return templates.TemplateResponse(request, "transactions.html", ctx)
+
+
+@app.post("/transactions/isolation-level")
+def set_isolation_level_form(isolation_level: str = Form(...)):
+    try:
+        updated = replication_hook.set_isolation_level(isolation_level)
+        return RedirectResponse(
+            url=f"/transactions?msg={quote_plus(f'Isolation level set to {updated}.')}",
+            status_code=303,
+        )
+    except ValueError as exc:
+        return RedirectResponse(
+            url=f"/transactions?error={quote_plus(str(exc))}",
+            status_code=303,
+        )
 
 
 @app.post("/transactions/run")
@@ -336,10 +375,48 @@ def run_transaction_form(
 @app.post("/transactions/clear")
 def clear_transactions_log():
     tx_logger.clear()
+    event_logger.clear()
     return RedirectResponse(
         url=f"/transactions?msg={quote_plus('Transaction log cleared.')}",
         status_code=303,
     )
+
+
+@app.get("/api/config/isolation-level")
+def api_get_isolation_level():
+    return {
+        "current_node": CURRENT_NODE,
+        "isolation_level": replication_hook.get_isolation_level("WRITE"),
+        "valid_levels": list(VALID_ISOLATION_LEVELS),
+    }
+
+
+@app.post("/api/config/isolation-level")
+def api_set_isolation_level(payload: IsolationLevelUpdate):
+    try:
+        updated = replication_hook.set_isolation_level(payload.isolation_level)
+        return {
+            "current_node": CURRENT_NODE,
+            "isolation_level": updated,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/tx-events")
+def api_tx_events(limit: int = Query(default=100, ge=1, le=500)):
+    return {
+        "current_node": CURRENT_NODE,
+        "isolation_level": replication_hook.get_isolation_level("WRITE"),
+        "events": event_logger.list_events(limit=limit),
+        "lines": event_logger.list_lines(limit=limit),
+    }
+
+
+@app.post("/api/tx-events/clear")
+def api_clear_tx_events():
+    event_logger.clear()
+    return {"status": "cleared"}
 
 
 @app.get("/api/transactions")

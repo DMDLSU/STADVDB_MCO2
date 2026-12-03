@@ -236,6 +236,14 @@ def test_transactions_template_renders():
         node_health={"node1": {"online": True, "error": None}},
         tx_logs=[sample_tx],
         latest_tx=sample_tx,
+        tx_events=["2026-12-04 02:20:00.100 | node1 | tx=T0001 | op=UPDATE | row=42 | iso=REPEATABLE READ | TX_START"],
+        isolation_level="REPEATABLE READ",
+        valid_isolation_levels=(
+            "READ UNCOMMITTED",
+            "READ COMMITTED",
+            "REPEATABLE READ",
+            "SERIALIZABLE",
+        ),
         msg="UPDATE committed.",
         error="",
     )

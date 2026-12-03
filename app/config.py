@@ -14,6 +14,21 @@ DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_CONNECT_TIMEOUT = int(os.getenv("DB_CONNECT_TIMEOUT", "3"))
 DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "5"))
 
+VALID_ISOLATION_LEVELS = (
+    "READ UNCOMMITTED",
+    "READ COMMITTED",
+    "REPEATABLE READ",
+    "SERIALIZABLE",
+)
+DB_ISOLATION_LEVEL = os.getenv("DB_ISOLATION_LEVEL", "REPEATABLE READ").strip().upper()
+if DB_ISOLATION_LEVEL not in VALID_ISOLATION_LEVELS:
+    raise ValueError(
+        f"Invalid DB_ISOLATION_LEVEL: {DB_ISOLATION_LEVEL!r}. "
+        f"Expected one of {', '.join(VALID_ISOLATION_LEVELS)}."
+    )
+
+TX_LOG_FILE = os.getenv("TX_LOG_FILE", "").strip()
+
 NODE_LABELS = {
     "node1": "Central (Full)",
     "node2": "Store 1 Fragment",
