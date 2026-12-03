@@ -80,3 +80,50 @@ def test_read_plan_invalid_node():
     router = ShardRouter()
     with pytest.raises(ValueError):
         router.get_read_plan("node4")
+
+
+def test_resolve_partition_for_row():
+    router = ShardRouter()
+    assert router.resolve_partition_for_row({"payment_id": 1, "store_id": 1}) == "node2"
+    assert router.resolve_partition_for_row({"payment_id": 2, "store_id": 2}) == "node3"
+    assert router.resolve_partition_for_row({"store_id": "2"}) == "node3"
+
+    with pytest.raises(ValueError):
+        router.resolve_partition_for_row({"payment_id": 1})
+    with pytest.raises(ValueError):
+        router.resolve_partition_for_row({"store_id": 99})
+
+
+def test_owns_row():
+    router = ShardRouter()
+    assert router.owns_row("node1", 1) is True
+    assert router.owns_row("node1", 2) is True
+    assert router.owns_row("node2", 1) is True
+    assert router.owns_row("node2", 2) is False
+    assert router.owns_row("node3", 2) is True
+    assert router.owns_row("node3", 1) is False
+
+    with pytest.raises(ValueError):
+        router.owns_row("node4", 1)
+
+
+def test_primary_write_node_and_replication_targets():
+    router = ShardRouter()
+
+    # Writes originating on central node replicate to the owning partition
+    assert router.get_primary_write_node("node1", 1) == "node1"
+    assert router.get_replication_targets("node1", 1) == ["node2"]
+    assert router.get_primary_write_node("node1", 2) == "node1"
+    assert router.get_replication_targets("node1", 2) == ["node3"]
+
+    # Writes originating on the owning partition replicate to central node
+    assert router.get_primary_write_node("node2", 1) == "node2"
+    assert router.get_replication_targets("node2", 1) == ["node1"]
+    assert router.get_primary_write_node("node3", 2) == "node3"
+    assert router.get_replication_targets("node3", 2) == ["node1"]
+
+    # Cross-partition writes default primary to central and replicate to the owning partition
+    assert router.get_primary_write_node("node2", 2) == "node1"
+    assert router.get_replication_targets("node2", 2) == ["node1", "node3"]
+    assert router.get_primary_write_node("node3", 1) == "node1"
+    assert router.get_replication_targets("node3", 1) == ["node1", "node2"]
