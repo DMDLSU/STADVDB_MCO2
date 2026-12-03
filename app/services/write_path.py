@@ -1,9 +1,11 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+import time
+from uuid import uuid4
 
 from db.connection_manager import NodeConnectionManager
 from services.hooks import RecoveryHook, ReplicationHook
+from services.replicator import ReplicationChange, Replicator
 from sharding.router import ShardRouter
 
 
@@ -17,7 +19,7 @@ class WritePath:
          - Cross-partition request (e.g. Store 2 on node2) -> primary = node1, replicate to owning shard.
       2. Open a transaction on primary_node, lock the row (SELECT ... FOR UPDATE),
          apply the UPDATE/DELETE, and COMMIT. Roll back and abort if any step fails.
-      3. After primary commit succeeds, trigger async replication to the peer target(s).
+      3. After primary commit succeeds, trigger async replication via Replicator.
          If a peer is offline or fails, primary stays committed and the failure is recorded.
     """
 
@@ -28,14 +30,18 @@ class WritePath:
         current_node: str,
         replication_hook: ReplicationHook | None = None,
         recovery_hook: RecoveryHook | None = None,
-        replicator: Any = None,
+        replicator: Replicator | None = None,
     ):
         self.conn_manager = conn_manager
         self.router = router
         self.current_node = current_node
         self.replication_hook = replication_hook or ReplicationHook()
         self.recovery_hook = recovery_hook or RecoveryHook()
-        self.replicator = replicator
+        self.replicator = replicator or Replicator(
+            conn_manager=self.conn_manager,
+            router=self.router,
+            recovery_hook=self.recovery_hook,
+        )
 
     @staticmethod
     def _format_row(row: dict) -> dict:
@@ -140,64 +146,24 @@ class WritePath:
         operation: str,
         payload: dict,
         iso_level: str | None,
-    ) -> tuple[list[str], list[str]]:
-        """Delegate to injected replicator if provided, otherwise apply directly to peer targets."""
-        if self.replicator is not None:
-            return self.replicator.replicate(
-                source_node=primary_node,
-                target_nodes=replication_targets,
-                operation=operation,
-                payload=payload,
-                isolation_level=iso_level,
-            )
-
-        replicated_nodes: list[str] = []
-        failed_nodes: list[str] = []
-
-        for node_id in replication_targets:
-            conn = None
-            cursor = None
-            try:
-                self.recovery_hook.before_node_operation(node_id, operation, payload)
-                conn = self.conn_manager.get_connection(node_id, iso_level)
-                self._begin_transaction(conn)
-                cursor = conn.cursor()
-
-                if operation == "UPDATE":
-                    cursor.execute(
-                        "UPDATE store_payments SET customer_name = %s, amount = %s "
-                        "WHERE payment_id = %s",
-                        (
-                            payload["customer_name"],
-                            Decimal(str(payload["amount"])),
-                            payload["payment_id"],
-                        ),
-                    )
-                elif operation == "DELETE":
-                    cursor.execute(
-                        "DELETE FROM store_payments WHERE payment_id = %s",
-                        (payload["payment_id"],),
-                    )
-
-                conn.commit()
-                replicated_nodes.append(node_id)
-            except Exception as exc:
-                if conn is not None:
-                    try:
-                        conn.rollback()
-                    except Exception:
-                        pass
-                failed_nodes.append(node_id)
-                self.recovery_hook.on_write_failure(
-                    node_id, operation, dict(payload), exc
-                )
-            finally:
-                if cursor is not None:
-                    cursor.close()
-                if conn is not None:
-                    conn.close()
-
-        return replicated_nodes, failed_nodes
+    ) -> tuple[list[str], list[str], str]:
+        """Build a ReplicationChange and delegate to Replicator."""
+        change = ReplicationChange(
+            table="store_payments",
+            row_key=int(payload["payment_id"]),
+            store_id=int(payload["store_id"]),
+            operation=operation.upper(),
+            source_node=primary_node,
+            new_values=dict(payload) if operation.upper() != "DELETE" else None,
+            change_id=uuid4().hex,
+            timestamp=time.time(),
+        )
+        results = self.replicator.replicate_change(
+            change, target_nodes=replication_targets, isolation_level=iso_level
+        )
+        replicated_nodes = [r.target_node for r in results if r.success]
+        failed_nodes = [r.target_node for r in results if not r.success]
+        return replicated_nodes, failed_nodes, change.change_id
 
     def execute_update(
         self,
@@ -230,7 +196,7 @@ class WritePath:
             amount=amount,
         )
 
-        replicated_nodes, failed_nodes = self._trigger_replication(
+        replicated_nodes, failed_nodes, change_id = self._trigger_replication(
             primary_node=primary_node,
             replication_targets=replication_targets,
             operation="UPDATE",
@@ -244,6 +210,7 @@ class WritePath:
         )
         return {
             "operation": "UPDATE",
+            "change_id": change_id,
             "primary_node": primary_node,
             "replication_targets": replication_targets,
             "written_nodes": written_nodes,
@@ -275,7 +242,7 @@ class WritePath:
             iso_level=iso_level,
         )
 
-        replicated_nodes, failed_nodes = self._trigger_replication(
+        replicated_nodes, failed_nodes, change_id = self._trigger_replication(
             primary_node=primary_node,
             replication_targets=replication_targets,
             operation="DELETE",
@@ -289,6 +256,7 @@ class WritePath:
         )
         return {
             "operation": "DELETE",
+            "change_id": change_id,
             "primary_node": primary_node,
             "replication_targets": replication_targets,
             "written_nodes": written_nodes,
