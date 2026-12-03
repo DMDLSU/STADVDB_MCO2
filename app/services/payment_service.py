@@ -1,9 +1,11 @@
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 import math
+import time
 
 from db.connection_manager import NodeConnectionManager
 from services.hooks import RecoveryHook, ReplicationHook
+from services.tx_logger import TransactionLogger, now_timestamp
 from sharding.router import ShardRouter
 
 
@@ -15,12 +17,14 @@ class PaymentService:
         current_node: str,
         replication_hook: ReplicationHook | None = None,
         recovery_hook: RecoveryHook | None = None,
+        tx_logger: TransactionLogger | None = None,
     ):
         self.conn_manager = conn_manager
         self.router = router
         self.current_node = current_node
         self.replication_hook = replication_hook or ReplicationHook()
         self.recovery_hook = recovery_hook or RecoveryHook()
+        self.tx_logger = tx_logger or TransactionLogger()
 
     def _format_row(self, row: dict) -> dict:
         payment_date = row["payment_date"]
@@ -193,8 +197,11 @@ class PaymentService:
 
         raise RuntimeError("All database nodes are currently unreachable.")
 
-    def get_payment_by_id(self, payment_id: int) -> dict | None:
+    def get_payment_by_id(self, payment_id: int, log_tx: bool = True) -> dict | None:
         payment_id = int(payment_id)
+        started_at = now_timestamp()
+        t0 = time.perf_counter()
+
         candidates = [self.current_node]
         for node_id in self.router.get_read_plan(self.current_node, None):
             if node_id not in candidates:
@@ -202,6 +209,8 @@ class PaymentService:
 
         iso_level = self.replication_hook.get_isolation_level("READ")
         any_reachable = False
+        nodes_tried_ok = []
+        failed_nodes = []
 
         for node_id in candidates:
             conn = None
@@ -218,11 +227,42 @@ class PaymentService:
                 row = cursor.fetchone()
                 conn.commit()
                 any_reachable = True
+                nodes_tried_ok.append(node_id)
                 if row is not None:
-                    return self._format_row(row)
+                    formatted = self._format_row(row)
+                    if log_tx:
+                        self.tx_logger.record(
+                            coordinator_node=self.current_node,
+                            operation="READ",
+                            payment_id=payment_id,
+                            nodes_executed=[node_id],
+                            failed_nodes=failed_nodes,
+                            status="COMMITTED",
+                            started_at=started_at,
+                            ended_at=now_timestamp(),
+                            duration_ms=(time.perf_counter() - t0) * 1000,
+                            before_data=formatted,
+                            after_data=formatted,
+                        )
+                    return formatted
                 if node_id == "node1":
+                    if log_tx:
+                        self.tx_logger.record(
+                            coordinator_node=self.current_node,
+                            operation="READ",
+                            payment_id=payment_id,
+                            nodes_executed=nodes_tried_ok,
+                            failed_nodes=failed_nodes,
+                            status="NOT_FOUND",
+                            started_at=started_at,
+                            ended_at=now_timestamp(),
+                            duration_ms=(time.perf_counter() - t0) * 1000,
+                            before_data=None,
+                            after_data=None,
+                        )
                     return None
             except Exception:
+                failed_nodes.append(node_id)
                 continue
             finally:
                 if cursor is not None:
@@ -231,7 +271,38 @@ class PaymentService:
                     conn.close()
 
         if not any_reachable:
-            raise RuntimeError("All database nodes are currently unreachable.")
+            err = "All database nodes are currently unreachable."
+            if log_tx:
+                self.tx_logger.record(
+                    coordinator_node=self.current_node,
+                    operation="READ",
+                    payment_id=payment_id,
+                    nodes_executed=[],
+                    failed_nodes=failed_nodes,
+                    status="FAILED",
+                    started_at=started_at,
+                    ended_at=now_timestamp(),
+                    duration_ms=(time.perf_counter() - t0) * 1000,
+                    before_data=None,
+                    after_data=None,
+                    error=err,
+                )
+            raise RuntimeError(err)
+
+        if log_tx:
+            self.tx_logger.record(
+                coordinator_node=self.current_node,
+                operation="READ",
+                payment_id=payment_id,
+                nodes_executed=nodes_tried_ok,
+                failed_nodes=failed_nodes,
+                status="NOT_FOUND",
+                started_at=started_at,
+                ended_at=now_timestamp(),
+                duration_ms=(time.perf_counter() - t0) * 1000,
+                before_data=None,
+                after_data=None,
+            )
         return None
 
     def insert_payment(
@@ -262,6 +333,9 @@ class PaymentService:
 
         self.replication_hook.before_write("INSERT", ordered_targets, payload)
         iso_level = self.replication_hook.get_isolation_level("WRITE")
+
+        started_at = now_timestamp()
+        t0 = time.perf_counter()
 
         payment_id = None
         written_nodes = []
@@ -315,21 +389,72 @@ class PaymentService:
         for node_id, exc in deferred_failures:
             self.recovery_hook.on_write_failure(node_id, "INSERT", dict(payload), exc)
 
+        ended_at = now_timestamp()
+        duration_ms = (time.perf_counter() - t0) * 1000
+
         if not written_nodes:
-            raise RuntimeError("Failed to insert payment on all target nodes.")
+            err = "Failed to insert payment on all target nodes."
+            self.tx_logger.record(
+                coordinator_node=self.current_node,
+                operation="INSERT",
+                payment_id=payment_id,
+                nodes_executed=[],
+                failed_nodes=failed_nodes,
+                status="FAILED",
+                started_at=started_at,
+                ended_at=ended_at,
+                duration_ms=duration_ms,
+                before_data=None,
+                after_data=None,
+                error=err,
+            )
+            raise RuntimeError(err)
+
+        tx_entry = self.tx_logger.record(
+            coordinator_node=self.current_node,
+            operation="INSERT",
+            payment_id=payment_id,
+            nodes_executed=written_nodes,
+            failed_nodes=failed_nodes,
+            status="PARTIAL" if failed_nodes else "COMMITTED",
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_ms=duration_ms,
+            before_data=None,
+            after_data=dict(payload),
+        )
 
         self.replication_hook.after_write("INSERT", written_nodes, failed_nodes, payload)
         return {
             "payment": dict(payload),
             "written_nodes": written_nodes,
             "failed_nodes": failed_nodes,
+            "tx": tx_entry,
         }
 
     def update_payment(self, payment_id: int, customer_name: str, amount) -> dict:
         payment_id = int(payment_id)
-        existing = self.get_payment_by_id(payment_id)
+        started_at = now_timestamp()
+        t0 = time.perf_counter()
+
+        existing = self.get_payment_by_id(payment_id, log_tx=False)
         if existing is None:
-            raise LookupError(f"Payment {payment_id} not found.")
+            err = f"Payment {payment_id} not found."
+            self.tx_logger.record(
+                coordinator_node=self.current_node,
+                operation="UPDATE",
+                payment_id=payment_id,
+                nodes_executed=[],
+                failed_nodes=[],
+                status="NOT_FOUND",
+                started_at=started_at,
+                ended_at=now_timestamp(),
+                duration_ms=(time.perf_counter() - t0) * 1000,
+                before_data=None,
+                after_data=None,
+                error=err,
+            )
+            raise LookupError(err)
 
         clean_name = customer_name.strip()
         if not clean_name:
@@ -385,21 +510,72 @@ class PaymentService:
                 if conn is not None:
                     conn.close()
 
+        ended_at = now_timestamp()
+        duration_ms = (time.perf_counter() - t0) * 1000
+
         if not written_nodes:
-            raise RuntimeError("Failed to update payment on all target nodes.")
+            err = "Failed to update payment on all target nodes."
+            self.tx_logger.record(
+                coordinator_node=self.current_node,
+                operation="UPDATE",
+                payment_id=payment_id,
+                nodes_executed=[],
+                failed_nodes=failed_nodes,
+                status="FAILED",
+                started_at=started_at,
+                ended_at=ended_at,
+                duration_ms=duration_ms,
+                before_data=existing,
+                after_data=existing,
+                error=err,
+            )
+            raise RuntimeError(err)
+
+        tx_entry = self.tx_logger.record(
+            coordinator_node=self.current_node,
+            operation="UPDATE",
+            payment_id=payment_id,
+            nodes_executed=written_nodes,
+            failed_nodes=failed_nodes,
+            status="PARTIAL" if failed_nodes else "COMMITTED",
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_ms=duration_ms,
+            before_data=existing,
+            after_data=dict(payload),
+        )
 
         self.replication_hook.after_write("UPDATE", written_nodes, failed_nodes, payload)
         return {
             "payment": dict(payload),
             "written_nodes": written_nodes,
             "failed_nodes": failed_nodes,
+            "tx": tx_entry,
         }
 
     def delete_payment(self, payment_id: int) -> dict:
         payment_id = int(payment_id)
-        existing = self.get_payment_by_id(payment_id)
+        started_at = now_timestamp()
+        t0 = time.perf_counter()
+
+        existing = self.get_payment_by_id(payment_id, log_tx=False)
         if existing is None:
-            raise LookupError(f"Payment {payment_id} not found.")
+            err = f"Payment {payment_id} not found."
+            self.tx_logger.record(
+                coordinator_node=self.current_node,
+                operation="DELETE",
+                payment_id=payment_id,
+                nodes_executed=[],
+                failed_nodes=[],
+                status="NOT_FOUND",
+                started_at=started_at,
+                ended_at=now_timestamp(),
+                duration_ms=(time.perf_counter() - t0) * 1000,
+                before_data=None,
+                after_data=None,
+                error=err,
+            )
+            raise LookupError(err)
 
         store_id = existing["store_id"]
         targets = self.router.get_write_targets(store_id)
@@ -446,8 +622,40 @@ class PaymentService:
                 if conn is not None:
                     conn.close()
 
+        ended_at = now_timestamp()
+        duration_ms = (time.perf_counter() - t0) * 1000
+
         if not written_nodes:
-            raise RuntimeError("Failed to delete payment on all target nodes.")
+            err = "Failed to delete payment on all target nodes."
+            self.tx_logger.record(
+                coordinator_node=self.current_node,
+                operation="DELETE",
+                payment_id=payment_id,
+                nodes_executed=[],
+                failed_nodes=failed_nodes,
+                status="FAILED",
+                started_at=started_at,
+                ended_at=ended_at,
+                duration_ms=duration_ms,
+                before_data=existing,
+                after_data=existing,
+                error=err,
+            )
+            raise RuntimeError(err)
+
+        tx_entry = self.tx_logger.record(
+            coordinator_node=self.current_node,
+            operation="DELETE",
+            payment_id=payment_id,
+            nodes_executed=written_nodes,
+            failed_nodes=failed_nodes,
+            status="PARTIAL" if failed_nodes else "COMMITTED",
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_ms=duration_ms,
+            before_data=existing,
+            after_data=None,
+        )
 
         self.replication_hook.after_write("DELETE", written_nodes, failed_nodes, payload)
         return {
@@ -455,6 +663,7 @@ class PaymentService:
             "store_id": store_id,
             "written_nodes": written_nodes,
             "failed_nodes": failed_nodes,
+            "tx": tx_entry,
         }
 
     def get_revenue_report(self) -> dict:

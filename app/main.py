@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from config import APP_ENV, BASE_DIR, CURRENT_NODE, NODE_CONFIGS
 from db.connection_manager import NodeConnectionManager
 from services.payment_service import PaymentService
+from services.tx_logger import TransactionLogger
 from sharding.router import ShardRouter
 
 app = FastAPI(title="STADVDB MCO2 Store Payments")
@@ -19,7 +20,8 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 conn_manager = NodeConnectionManager(NODE_CONFIGS)
 router = ShardRouter()
-payment_service = PaymentService(conn_manager, router, CURRENT_NODE)
+tx_logger = TransactionLogger()
+payment_service = PaymentService(conn_manager, router, CURRENT_NODE, tx_logger=tx_logger)
 
 
 class PaymentCreate(BaseModel):
@@ -240,6 +242,88 @@ def reports_page(request: Request):
 
     ctx.update({"report": report, "error": error})
     return templates.TemplateResponse(request, "reports.html", ctx)
+
+
+@app.get("/transactions", response_class=HTMLResponse)
+def transactions_page(request: Request, msg: str = "", error: str = ""):
+    ctx = _base_context(request)
+    logs = tx_logger.list_entries()
+    ctx.update(
+        {
+            "tx_logs": logs,
+            "latest_tx": logs[0] if logs else None,
+            "msg": msg,
+            "error": error,
+        }
+    )
+    return templates.TemplateResponse(request, "transactions.html", ctx)
+
+
+@app.post("/transactions/run")
+def run_transaction_form(
+    operation: str = Form(...),
+    payment_id: int = Form(...),
+    customer_name: str = Form(""),
+    amount: str = Form(""),
+):
+    op = operation.strip().upper()
+    try:
+        if op == "READ":
+            row = payment_service.get_payment_by_id(payment_id)
+            if row is None:
+                return RedirectResponse(
+                    url=f"/transactions?error={quote_plus(f'Payment #{payment_id} not found.')}",
+                    status_code=303,
+                )
+            return RedirectResponse(
+                url=f"/transactions?msg={quote_plus(f'READ Payment #{payment_id} committed on {CURRENT_NODE}.')}",
+                status_code=303,
+            )
+        elif op == "UPDATE":
+            res = payment_service.update_payment(
+                payment_id=payment_id,
+                customer_name=customer_name,
+                amount=amount,
+            )
+            nodes_text = ", ".join(res["written_nodes"])
+            return RedirectResponse(
+                url=f"/transactions?msg={quote_plus(f'UPDATE Payment #{payment_id} committed on {nodes_text}.')}",
+                status_code=303,
+            )
+        elif op == "DELETE":
+            res = payment_service.delete_payment(payment_id)
+            nodes_text = ", ".join(res["written_nodes"])
+            return RedirectResponse(
+                url=f"/transactions?msg={quote_plus(f'DELETE Payment #{payment_id} committed on {nodes_text}.')}",
+                status_code=303,
+            )
+        else:
+            return RedirectResponse(
+                url=f"/transactions?error={quote_plus(f'Unsupported operation: {op}')}",
+                status_code=303,
+            )
+    except Exception as exc:
+        return RedirectResponse(
+            url=f"/transactions?error={quote_plus(str(exc))}",
+            status_code=303,
+        )
+
+
+@app.post("/transactions/clear")
+def clear_transactions_log():
+    tx_logger.clear()
+    return RedirectResponse(
+        url=f"/transactions?msg={quote_plus('Transaction log cleared.')}",
+        status_code=303,
+    )
+
+
+@app.get("/api/transactions")
+def api_list_transactions():
+    return {
+        "current_node": CURRENT_NODE,
+        "transactions": tx_logger.list_entries(),
+    }
 
 
 @app.get("/health")

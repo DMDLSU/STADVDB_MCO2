@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+
+{% block title %}Transactions - {{ current_node }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h1>Run Transaction ({{ current_node }})</h1>
+    <p class="meta-text">
+        Execute a READ, UPDATE, or DELETE transaction by Payment ID on <strong>{{ current_node }}</strong>
+        and inspect execution timing and before/after row snapshots.
+    </p>
+
+    {% if msg %}
+    <div class="alert alert-success">{{ msg }}</div>
+    {% endif %}
+
+    {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    <form class="tx-form" method="post" action="/transactions/run">
+        <div class="tx-form-row">
+            <div>
+                <label for="tx-op">Operation</label>
+                <select id="tx-op" name="operation" onchange="toggleUpdateFields()">
+                    <option value="READ">READ by ID</option>
+                    <option value="UPDATE">UPDATE by ID</option>
+                    <option value="DELETE">DELETE by ID</option>
+                </select>
+            </div>
+            <div>
+                <label for="tx-id">Payment ID</label>
+                <input id="tx-id" type="number" name="payment_id" min="1" required placeholder="e.g. 1">
+            </div>
+            <div id="update-name-field" class="update-only" style="display: none;">
+                <label for="tx-name">New Customer Name</label>
+                <input id="tx-name" type="text" name="customer_name" maxlength="100" placeholder="e.g. MARY SMITH">
+            </div>
+            <div id="update-amount-field" class="update-only" style="display: none;">
+                <label for="tx-amount">New Amount</label>
+                <input id="tx-amount" type="number" name="amount" step="0.01" min="0" max="999.99" placeholder="e.g. 9.99">
+            </div>
+            <div class="tx-form-submit">
+                <button class="btn" type="submit">Run Transaction</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+{% if latest_tx %}
+<div class="card">
+    <div class="toolbar">
+        <h2>Latest Transaction: {{ latest_tx.tx_id }}</h2>
+        <div>
+            <span class="tx-badge tx-op-{{ latest_tx.operation|lower }}">{{ latest_tx.operation }}</span>
+            <span class="tx-badge tx-status-{{ latest_tx.status|lower }}">{{ latest_tx.status }}</span>
+        </div>
+    </div>
+
+    <div class="tx-meta-grid">
+        <div class="tx-meta-item">
+            <span class="tx-meta-label">Coordinator Node</span>
+            <span class="tx-meta-value">{{ latest_tx.coordinator_node }}</span>
+        </div>
+        <div class="tx-meta-item">
+            <span class="tx-meta-label">DB Nodes Executed</span>
+            <span class="tx-meta-value">
+                {{ latest_tx.nodes_executed|join(", ") if latest_tx.nodes_executed else "None" }}
+                {% if latest_tx.failed_nodes %}
+                (Failed: {{ latest_tx.failed_nodes|join(", ") }})
+                {% endif %}
+            </span>
+        </div>
+        <div class="tx-meta-item">
+            <span class="tx-meta-label">Payment ID</span>
+            <span class="tx-meta-value">{{ latest_tx.payment_id if latest_tx.payment_id is not none else "—" }}</span>
+        </div>
+        <div class="tx-meta-item">
+            <span class="tx-meta-label">Start Time</span>
+            <span class="tx-meta-value mono">{{ latest_tx.started_at }}</span>
+        </div>
+        <div class="tx-meta-item">
+            <span class="tx-meta-label">End Time</span>
+            <span class="tx-meta-value mono">{{ latest_tx.ended_at }}</span>
+        </div>
+        <div class="tx-meta-item">
+            <span class="tx-meta-label">Duration</span>
+            <span class="tx-meta-value mono">{{ "%.2f"|format(latest_tx.duration_ms) }} ms</span>
+        </div>
+    </div>
+
+    {% if latest_tx.error %}
+    <div class="alert alert-error" style="margin-top: 12px;">{{ latest_tx.error }}</div>
+    {% endif %}
+
+    <div class="tx-diff-grid">
+        <div class="tx-snapshot">
+            <h3>Data Before</h3>
+            {% if latest_tx.before_data %}
+            <dl class="snapshot-dl">
+                <dt>payment_id</dt><dd>{{ latest_tx.before_data.payment_id }}</dd>
+                <dt>customer_name</dt><dd>{{ latest_tx.before_data.customer_name }}</dd>
+                <dt>store_id</dt><dd>Store {{ latest_tx.before_data.store_id }}</dd>
+                <dt>amount</dt><dd>${{ "%.2f"|format(latest_tx.before_data.amount) }}</dd>
+                <dt>payment_date</dt><dd>{{ latest_tx.before_data.payment_date }}</dd>
+            </dl>
+            {% else %}
+            <p class="empty-snapshot">(no row before transaction)</p>
+            {% endif %}
+        </div>
+        <div class="tx-snapshot">
+            <h3>Data After</h3>
+            {% if latest_tx.after_data %}
+            <dl class="snapshot-dl">
+                <dt>payment_id</dt><dd>{{ latest_tx.after_data.payment_id }}</dd>
+                <dt>customer_name</dt><dd class="{% if latest_tx.before_data and latest_tx.before_data.customer_name != latest_tx.after_data.customer_name %}changed-val{% endif %}">{{ latest_tx.after_data.customer_name }}</dd>
+                <dt>store_id</dt><dd>Store {{ latest_tx.after_data.store_id }}</dd>
+                <dt>amount</dt><dd class="{% if latest_tx.before_data and latest_tx.before_data.amount != latest_tx.after_data.amount %}changed-val{% endif %}">${{ "%.2f"|format(latest_tx.after_data.amount) }}</dd>
+                <dt>payment_date</dt><dd>{{ latest_tx.after_data.payment_date }}</dd>
+            </dl>
+            {% else %}
+            <p class="empty-snapshot">
+                {% if latest_tx.operation == "DELETE" and latest_tx.status in ("COMMITTED", "PARTIAL") %}
+                (row deleted)
+                {% else %}
+                (no row after transaction)
+                {% endif %}
+            </p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="toolbar">
+        <h2>Transaction History ({{ tx_logs|length }})</h2>
+        {% if tx_logs %}
+        <form method="post" action="/transactions/clear">
+            <button class="btn btn-secondary btn-sm" type="submit">Clear Log</button>
+        </form>
+        {% endif %}
+    </div>
+
+    {% if tx_logs %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>TX ID</th>
+                    <th>Op / Status</th>
+                    <th>Node(s)</th>
+                    <th>Start / End</th>
+                    <th>Before</th>
+                    <th>After</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tx in tx_logs %}
+                <tr>
+                    <td class="mono"><strong>{{ tx.tx_id }}</strong><br>#{{ tx.payment_id if tx.payment_id is not none else "—" }}</td>
+                    <td>
+                        <span class="tx-badge tx-op-{{ tx.operation|lower }}">{{ tx.operation }}</span><br>
+                        <span class="tx-badge tx-status-{{ tx.status|lower }}" style="margin-top: 4px;">{{ tx.status }}</span>
+                    </td>
+                    <td>
+                        <div><strong>App:</strong> {{ tx.coordinator_node }}</div>
+                        <div><strong>DB:</strong> {{ tx.nodes_executed|join(", ") if tx.nodes_executed else "None" }}</div>
+                        {% if tx.failed_nodes %}
+                        <div class="text-danger"><strong>Failed:</strong> {{ tx.failed_nodes|join(", ") }}</div>
+                        {% endif %}
+                    </td>
+                    <td class="mono tx-time-cell">
+                        <div>Start: {{ tx.started_at }}</div>
+                        <div>End:&nbsp;&nbsp; {{ tx.ended_at }}</div>
+                        <div class="meta-text" style="margin: 2px 0 0 0;">({{ "%.2f"|format(tx.duration_ms) }} ms)</div>
+                    </td>
+                    <td class="tx-data-cell">
+                        {% if tx.before_data %}
+                        <div>{{ tx.before_data.customer_name }}</div>
+                        <div class="mono">${{ "%.2f"|format(tx.before_data.amount) }} (Store {{ tx.before_data.store_id }})</div>
+                        {% else %}
+                        <span class="empty-snapshot">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="tx-data-cell">
+                        {% if tx.after_data %}
+                        <div>{{ tx.after_data.customer_name }}</div>
+                        <div class="mono">${{ "%.2f"|format(tx.after_data.amount) }} (Store {{ tx.after_data.store_id }})</div>
+                        {% else %}
+                        <span class="empty-snapshot">{{ "(deleted)" if tx.operation == "DELETE" and tx.status in ("COMMITTED", "PARTIAL") else "—" }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="meta-text">No transactions recorded on this node yet. Run one above or edit/add/delete a payment.</p>
+    {% endif %}
+</div>
+
+<script>
+function toggleUpdateFields() {
+    var op = document.getElementById("tx-op").value;
+    var show = (op === "UPDATE");
+    document.getElementById("update-name-field").style.display = show ? "block" : "none";
+    document.getElementById("update-amount-field").style.display = show ? "block" : "none";
+    document.getElementById("tx-name").required = show;
+    document.getElementById("tx-amount").required = show;
+}
+toggleUpdateFields();
+</script>
+{% endblock %}
