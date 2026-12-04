@@ -68,7 +68,7 @@ mco2/
    ```
 3. Open `http://127.0.0.1:8000` in your browser (or `http://127.0.0.1:8000/health` for node status JSON).
 
-## Running Unit & Step 5 Evaluation Tests
+## Running Unit & Evaluation Tests
 
 From the repository root:
 
