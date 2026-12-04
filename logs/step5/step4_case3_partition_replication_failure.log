@@ -1,0 +1,66 @@
+====================================================================================
+STEP 4 — CASE #3: Replication Failure from Central Node 1 -> Node 2 / Node 3 (mode=simulated, runs=3)
+Timestamp: 2026-12-04 11:32:25.183
+====================================================================================
+
+[Run 1/3] [PASS]
+  Central -> node2 (store_id=1): central_committed=True, missed_ins=True, missed_upd=True, node1_failed_logs=2, read_failover=True
+    2026-12-04 11:32:25.184 | node2 | tx=T0244 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 3 run 1 node2 crash)
+    2026-12-04 11:32:25.185 | node1 | tx=T0245 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.185 | node1 | tx=T0246 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.185 | node1 | tx=T0245 | op=INSERT | row=16159 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.185 | node1 | tx=T0246 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-04 11:32:25.185 | node2 | tx=T0245 | op=INSERT | row=16159 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 3 run 1 node2 crash).)
+    2026-12-04 11:32:25.185 | node1 | tx=T0246 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.185 | node2 | tx=T0246 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 3 run 1 node2 crash).)
+  Central -> node3 (store_id=2): central_committed=True, missed_ins=True, missed_upd=True, node1_failed_logs=2, read_failover=True
+    2026-12-04 11:32:25.186 | node3 | tx=T0247 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 3 run 1 node3 crash)
+    2026-12-04 11:32:25.186 | node1 | tx=T0248 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.187 | node1 | tx=T0249 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.187 | node1 | tx=T0248 | op=INSERT | row=16162 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.187 | node1 | tx=T0249 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-04 11:32:25.187 | node3 | tx=T0248 | op=INSERT | row=16162 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 3 run 1 node3 crash).)
+    2026-12-04 11:32:25.187 | node1 | tx=T0249 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.187 | node3 | tx=T0249 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 3 run 1 node3 crash).)
+
+[Run 2/3] [PASS]
+  Central -> node2 (store_id=1): central_committed=True, missed_ins=True, missed_upd=True, node1_failed_logs=2, read_failover=True
+    2026-12-04 11:32:25.194 | node2 | tx=T0250 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 3 run 2 node2 crash)
+    2026-12-04 11:32:25.194 | node1 | tx=T0251 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.194 | node1 | tx=T0252 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.194 | node1 | tx=T0251 | op=INSERT | row=16165 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.195 | node1 | tx=T0252 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-04 11:32:25.195 | node2 | tx=T0251 | op=INSERT | row=16165 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 3 run 2 node2 crash).)
+    2026-12-04 11:32:25.195 | node1 | tx=T0252 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.195 | node2 | tx=T0252 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 3 run 2 node2 crash).)
+  Central -> node3 (store_id=2): central_committed=True, missed_ins=True, missed_upd=True, node1_failed_logs=2, read_failover=True
+    2026-12-04 11:32:25.196 | node3 | tx=T0253 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 3 run 2 node3 crash)
+    2026-12-04 11:32:25.196 | node1 | tx=T0254 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.196 | node1 | tx=T0255 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.196 | node1 | tx=T0254 | op=INSERT | row=16168 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.196 | node1 | tx=T0255 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-04 11:32:25.197 | node3 | tx=T0254 | op=INSERT | row=16168 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 3 run 2 node3 crash).)
+    2026-12-04 11:32:25.197 | node1 | tx=T0255 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.197 | node3 | tx=T0255 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 3 run 2 node3 crash).)
+
+[Run 3/3] [PASS]
+  Central -> node2 (store_id=1): central_committed=True, missed_ins=True, missed_upd=True, node1_failed_logs=2, read_failover=True
+    2026-12-04 11:32:25.204 | node2 | tx=T0256 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 3 run 3 node2 crash)
+    2026-12-04 11:32:25.204 | node1 | tx=T0257 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.204 | node1 | tx=T0258 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.205 | node1 | tx=T0257 | op=INSERT | row=16171 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.205 | node1 | tx=T0258 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-04 11:32:25.205 | node2 | tx=T0257 | op=INSERT | row=16171 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 3 run 3 node2 crash).)
+    2026-12-04 11:32:25.205 | node1 | tx=T0258 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.205 | node2 | tx=T0258 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 3 run 3 node2 crash).)
+  Central -> node3 (store_id=2): central_committed=True, missed_ins=True, missed_upd=True, node1_failed_logs=2, read_failover=True
+    2026-12-04 11:32:25.206 | node3 | tx=T0259 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 3 run 3 node3 crash)
+    2026-12-04 11:32:25.206 | node1 | tx=T0260 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.206 | node1 | tx=T0261 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
+    2026-12-04 11:32:25.206 | node1 | tx=T0260 | op=INSERT | row=16174 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.206 | node1 | tx=T0261 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-04 11:32:25.207 | node3 | tx=T0260 | op=INSERT | row=16174 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 3 run 3 node3 crash).)
+    2026-12-04 11:32:25.207 | node1 | tx=T0261 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
+    2026-12-04 11:32:25.207 | node3 | tx=T0261 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 3 run 3 node3 crash).)
+
+Step 4 Case #3 Summary: 3/3 run(s) PASSED.

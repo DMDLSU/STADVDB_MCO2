@@ -68,13 +68,22 @@ mco2/
    ```
 3. Open `http://127.0.0.1:8000` in your browser (or `http://127.0.0.1:8000/health` for node status JSON).
 
-## Running Unit Tests
+## Running Unit & Step 5 Evaluation Tests
 
 From the repository root:
 
 ```powershell
-pytest app/tests/test_router.py -v
+# Run unit & Step 5 evaluation tests via pytest
+pytest app/tests/test_step5_evaluation.py -v
+
+# Execute all 7 MCO2 Step 3 & Step 4 test cases 3x each and log results to logs/step5/
+python app/scripts/step5/run_all_step5_tests.py --runs 3
+
+# Run against live Proxmox MySQL nodes (once app/.env is configured)
+python app/scripts/step5/run_all_step5_tests.py --runs 3 --mode live
 ```
+
+See `docs/step5_test_cases_and_results.md` for the full test-case specification matrix, isolation-level results, and Technical Report Appendix guide.
 
 ## Deploying & Running on Proxmox (`server0`, `server1`, `server2`)
 

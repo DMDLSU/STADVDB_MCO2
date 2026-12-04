@@ -1,0 +1,354 @@
+====================================================================================
+STEP 3 — CASE #3: Concurrent Multi-Node Writes (mode=simulated, runs=3)
+Timestamp: 2026-12-04 11:32:15.547
+====================================================================================
+
+[Run 1/3] [PASS] Isolation: READ UNCOMMITTED
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:15.548 | node2 | tx=T0109 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:15.548 | node1 | tx=T0110 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:15.548 | node2 | tx=T0109 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:15.548 | node1 | tx=T0110 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:15.675 | node1 | tx=T0110 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:15.709 | node2 | tx=T0109 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:15.786 | node2 | tx=T0110 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:15.820 | node1 | tx=T0109 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:15.822 | node3 | tx=T0112 | op=DELETE | row=16087 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:15.822 | node1 | tx=T0113 | op=UPDATE | row=16087 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:15.822 | node3 | tx=T0112 | op=DELETE | row=16087 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:15.822 | node1 | tx=T0113 | op=UPDATE | row=16087 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:15.947 | node3 | tx=T0112 | op=DELETE | row=16087 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:15.983 | node1 | tx=T0113 | op=UPDATE | row=16087 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:16.058 | node1 | tx=T0112 | op=DELETE | row=16087 | iso=READ UNCOMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:16.093 | node3 | tx=T0113 | op=UPDATE | row=16087 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:16.094 | node2 | tx=T0115 | op=DELETE | row=16090 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:16.095 | node2 | tx=T0115 | op=DELETE | row=16090 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:16.095 | node1 | tx=T0116 | op=DELETE | row=16090 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:16.095 | node1 | tx=T0116 | op=DELETE | row=16090 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:16.220 | node2 | tx=T0115 | op=DELETE | row=16090 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:16.220 | node1 | tx=T0116 | op=DELETE | row=16090 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:16.331 | node1 | tx=T0115 | op=DELETE | row=16090 | iso=READ UNCOMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:16.331 | node2 | tx=T0116 | op=DELETE | row=16090 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
+
+[Run 1/3] [PASS] Isolation: READ COMMITTED
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:16.355 | node2 | tx=T0117 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:16.355 | node2 | tx=T0117 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:16.355 | node1 | tx=T0118 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:16.355 | node1 | tx=T0118 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:16.480 | node1 | tx=T0118 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:16.516 | node2 | tx=T0117 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:16.591 | node2 | tx=T0118 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:16.626 | node1 | tx=T0117 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:16.628 | node3 | tx=T0120 | op=DELETE | row=16093 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:16.628 | node3 | tx=T0120 | op=DELETE | row=16093 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:16.629 | node1 | tx=T0121 | op=UPDATE | row=16093 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:16.629 | node1 | tx=T0121 | op=UPDATE | row=16093 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:16.754 | node3 | tx=T0120 | op=DELETE | row=16093 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:16.789 | node1 | tx=T0121 | op=UPDATE | row=16093 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:16.866 | node1 | tx=T0120 | op=DELETE | row=16093 | iso=READ COMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:16.900 | node3 | tx=T0121 | op=UPDATE | row=16093 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:16.902 | node2 | tx=T0123 | op=DELETE | row=16096 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:16.902 | node2 | tx=T0123 | op=DELETE | row=16096 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:16.902 | node1 | tx=T0124 | op=DELETE | row=16096 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:16.902 | node1 | tx=T0124 | op=DELETE | row=16096 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:17.028 | node2 | tx=T0123 | op=DELETE | row=16096 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:17.028 | node1 | tx=T0124 | op=DELETE | row=16096 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:17.139 | node1 | tx=T0123 | op=DELETE | row=16096 | iso=READ COMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:17.139 | node2 | tx=T0124 | op=DELETE | row=16096 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
+
+[Run 1/3] [PASS] Isolation: REPEATABLE READ
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:17.152 | node2 | tx=T0125 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:17.152 | node2 | tx=T0125 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:17.152 | node1 | tx=T0126 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:17.152 | node1 | tx=T0126 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:17.278 | node1 | tx=T0126 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:17.312 | node2 | tx=T0125 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:17.389 | node2 | tx=T0126 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:17.423 | node1 | tx=T0125 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:17.425 | node3 | tx=T0128 | op=DELETE | row=16099 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:17.425 | node1 | tx=T0129 | op=UPDATE | row=16099 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:17.425 | node3 | tx=T0128 | op=DELETE | row=16099 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:17.425 | node1 | tx=T0129 | op=UPDATE | row=16099 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:17.551 | node3 | tx=T0128 | op=DELETE | row=16099 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:17.586 | node1 | tx=T0129 | op=UPDATE | row=16099 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:17.662 | node1 | tx=T0128 | op=DELETE | row=16099 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:17.697 | node3 | tx=T0129 | op=UPDATE | row=16099 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:17.700 | node2 | tx=T0131 | op=DELETE | row=16102 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:17.700 | node1 | tx=T0132 | op=DELETE | row=16102 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:17.700 | node2 | tx=T0131 | op=DELETE | row=16102 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:17.700 | node1 | tx=T0132 | op=DELETE | row=16102 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:17.825 | node1 | tx=T0132 | op=DELETE | row=16102 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:17.826 | node2 | tx=T0131 | op=DELETE | row=16102 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:17.936 | node2 | tx=T0132 | op=DELETE | row=16102 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:17.937 | node1 | tx=T0131 | op=DELETE | row=16102 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
+
+[Run 1/3] [PASS] Isolation: SERIALIZABLE
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:17.948 | node2 | tx=T0133 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:17.948 | node2 | tx=T0133 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:17.948 | node1 | tx=T0134 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:17.948 | node1 | tx=T0134 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:18.075 | node1 | tx=T0134 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:18.109 | node2 | tx=T0133 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:18.185 | node2 | tx=T0134 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:18.221 | node1 | tx=T0133 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:18.224 | node3 | tx=T0136 | op=DELETE | row=16105 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:18.224 | node1 | tx=T0137 | op=UPDATE | row=16105 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:18.224 | node3 | tx=T0136 | op=DELETE | row=16105 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:18.224 | node1 | tx=T0137 | op=UPDATE | row=16105 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:18.350 | node3 | tx=T0136 | op=DELETE | row=16105 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:18.385 | node1 | tx=T0137 | op=UPDATE | row=16105 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:18.461 | node1 | tx=T0136 | op=DELETE | row=16105 | iso=SERIALIZABLE | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:18.497 | node3 | tx=T0137 | op=UPDATE | row=16105 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:18.501 | node2 | tx=T0139 | op=DELETE | row=16108 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:18.501 | node1 | tx=T0140 | op=DELETE | row=16108 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:18.501 | node2 | tx=T0139 | op=DELETE | row=16108 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:18.501 | node1 | tx=T0140 | op=DELETE | row=16108 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:18.627 | node2 | tx=T0139 | op=DELETE | row=16108 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:18.627 | node1 | tx=T0140 | op=DELETE | row=16108 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:18.738 | node1 | tx=T0139 | op=DELETE | row=16108 | iso=SERIALIZABLE | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:18.738 | node2 | tx=T0140 | op=DELETE | row=16108 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
+
+[Run 2/3] [PASS] Isolation: READ UNCOMMITTED
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:18.749 | node2 | tx=T0141 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:18.749 | node1 | tx=T0142 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:18.749 | node2 | tx=T0141 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:18.750 | node1 | tx=T0142 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:18.875 | node1 | tx=T0142 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:18.910 | node2 | tx=T0141 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:18.986 | node2 | tx=T0142 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:19.021 | node1 | tx=T0141 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:19.022 | node3 | tx=T0144 | op=DELETE | row=16111 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:19.022 | node3 | tx=T0144 | op=DELETE | row=16111 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:19.022 | node1 | tx=T0145 | op=UPDATE | row=16111 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:19.022 | node1 | tx=T0145 | op=UPDATE | row=16111 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:19.148 | node3 | tx=T0144 | op=DELETE | row=16111 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:19.183 | node1 | tx=T0145 | op=UPDATE | row=16111 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:19.258 | node1 | tx=T0144 | op=DELETE | row=16111 | iso=READ UNCOMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:19.294 | node3 | tx=T0145 | op=UPDATE | row=16111 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:19.296 | node2 | tx=T0147 | op=DELETE | row=16114 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:19.296 | node2 | tx=T0147 | op=DELETE | row=16114 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:19.296 | node1 | tx=T0148 | op=DELETE | row=16114 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:19.297 | node1 | tx=T0148 | op=DELETE | row=16114 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:19.422 | node1 | tx=T0148 | op=DELETE | row=16114 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:19.422 | node2 | tx=T0147 | op=DELETE | row=16114 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:19.533 | node2 | tx=T0148 | op=DELETE | row=16114 | iso=READ UNCOMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:19.534 | node1 | tx=T0147 | op=DELETE | row=16114 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node2)
+
+[Run 2/3] [PASS] Isolation: READ COMMITTED
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:19.544 | node2 | tx=T0149 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:19.544 | node2 | tx=T0149 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:19.544 | node1 | tx=T0150 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:19.544 | node1 | tx=T0150 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:19.670 | node1 | tx=T0150 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:19.705 | node2 | tx=T0149 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:19.781 | node2 | tx=T0150 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:19.815 | node1 | tx=T0149 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:19.817 | node3 | tx=T0152 | op=DELETE | row=16117 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:19.817 | node3 | tx=T0152 | op=DELETE | row=16117 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:19.817 | node1 | tx=T0153 | op=UPDATE | row=16117 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:19.818 | node1 | tx=T0153 | op=UPDATE | row=16117 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:19.943 | node3 | tx=T0152 | op=DELETE | row=16117 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:19.978 | node1 | tx=T0153 | op=UPDATE | row=16117 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:20.054 | node1 | tx=T0152 | op=DELETE | row=16117 | iso=READ COMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:20.089 | node3 | tx=T0153 | op=UPDATE | row=16117 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:20.091 | node2 | tx=T0155 | op=DELETE | row=16120 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:20.091 | node2 | tx=T0155 | op=DELETE | row=16120 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:20.091 | node1 | tx=T0156 | op=DELETE | row=16120 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:20.091 | node1 | tx=T0156 | op=DELETE | row=16120 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:20.216 | node2 | tx=T0155 | op=DELETE | row=16120 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:20.217 | node1 | tx=T0156 | op=DELETE | row=16120 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:20.327 | node1 | tx=T0155 | op=DELETE | row=16120 | iso=READ COMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:20.328 | node2 | tx=T0156 | op=DELETE | row=16120 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
+
+[Run 2/3] [PASS] Isolation: REPEATABLE READ
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:20.337 | node2 | tx=T0157 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:20.338 | node2 | tx=T0157 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:20.338 | node1 | tx=T0158 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:20.338 | node1 | tx=T0158 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:20.463 | node1 | tx=T0158 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:20.498 | node2 | tx=T0157 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:20.574 | node2 | tx=T0158 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:20.609 | node1 | tx=T0157 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:20.611 | node3 | tx=T0160 | op=DELETE | row=16123 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:20.611 | node3 | tx=T0160 | op=DELETE | row=16123 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:20.611 | node1 | tx=T0161 | op=UPDATE | row=16123 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:20.611 | node1 | tx=T0161 | op=UPDATE | row=16123 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:20.736 | node3 | tx=T0160 | op=DELETE | row=16123 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:20.772 | node1 | tx=T0161 | op=UPDATE | row=16123 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:20.847 | node1 | tx=T0160 | op=DELETE | row=16123 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:20.883 | node3 | tx=T0161 | op=UPDATE | row=16123 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:20.885 | node2 | tx=T0163 | op=DELETE | row=16126 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:20.886 | node1 | tx=T0164 | op=DELETE | row=16126 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:20.886 | node2 | tx=T0163 | op=DELETE | row=16126 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:20.886 | node1 | tx=T0164 | op=DELETE | row=16126 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:21.012 | node2 | tx=T0163 | op=DELETE | row=16126 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:21.012 | node1 | tx=T0164 | op=DELETE | row=16126 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:21.123 | node1 | tx=T0163 | op=DELETE | row=16126 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:21.123 | node2 | tx=T0164 | op=DELETE | row=16126 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+
+[Run 2/3] [PASS] Isolation: SERIALIZABLE
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:21.139 | node2 | tx=T0165 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:21.139 | node2 | tx=T0165 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:21.139 | node1 | tx=T0166 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:21.139 | node1 | tx=T0166 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:21.265 | node1 | tx=T0166 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:21.300 | node2 | tx=T0165 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:21.376 | node2 | tx=T0166 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:21.410 | node1 | tx=T0165 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:21.413 | node3 | tx=T0168 | op=DELETE | row=16129 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:21.413 | node3 | tx=T0168 | op=DELETE | row=16129 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:21.413 | node1 | tx=T0169 | op=UPDATE | row=16129 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:21.413 | node1 | tx=T0169 | op=UPDATE | row=16129 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:21.538 | node3 | tx=T0168 | op=DELETE | row=16129 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:21.574 | node1 | tx=T0169 | op=UPDATE | row=16129 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:21.649 | node1 | tx=T0168 | op=DELETE | row=16129 | iso=SERIALIZABLE | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:21.685 | node3 | tx=T0169 | op=UPDATE | row=16129 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:21.686 | node2 | tx=T0171 | op=DELETE | row=16132 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:21.686 | node2 | tx=T0171 | op=DELETE | row=16132 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:21.686 | node1 | tx=T0172 | op=DELETE | row=16132 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:21.686 | node1 | tx=T0172 | op=DELETE | row=16132 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:21.812 | node2 | tx=T0171 | op=DELETE | row=16132 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:21.812 | node1 | tx=T0172 | op=DELETE | row=16132 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:21.923 | node1 | tx=T0171 | op=DELETE | row=16132 | iso=SERIALIZABLE | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:21.923 | node2 | tx=T0172 | op=DELETE | row=16132 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
+
+[Run 3/3] [PASS] Isolation: READ UNCOMMITTED
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:21.932 | node2 | tx=T0173 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:21.932 | node2 | tx=T0173 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:21.932 | node1 | tx=T0174 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:21.932 | node1 | tx=T0174 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:22.058 | node1 | tx=T0174 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:22.094 | node2 | tx=T0173 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:22.169 | node2 | tx=T0174 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:22.205 | node1 | tx=T0173 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:22.207 | node3 | tx=T0176 | op=DELETE | row=16135 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:22.208 | node3 | tx=T0176 | op=DELETE | row=16135 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:22.208 | node1 | tx=T0177 | op=UPDATE | row=16135 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:22.209 | node1 | tx=T0177 | op=UPDATE | row=16135 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:22.333 | node3 | tx=T0176 | op=DELETE | row=16135 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:22.370 | node1 | tx=T0177 | op=UPDATE | row=16135 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:22.444 | node1 | tx=T0176 | op=DELETE | row=16135 | iso=READ UNCOMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:22.480 | node3 | tx=T0177 | op=UPDATE | row=16135 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:22.483 | node2 | tx=T0179 | op=DELETE | row=16138 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:22.483 | node2 | tx=T0179 | op=DELETE | row=16138 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:22.483 | node1 | tx=T0180 | op=DELETE | row=16138 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:22.483 | node1 | tx=T0180 | op=DELETE | row=16138 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:22.608 | node2 | tx=T0179 | op=DELETE | row=16138 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:22.608 | node1 | tx=T0180 | op=DELETE | row=16138 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-04 11:32:22.719 | node1 | tx=T0179 | op=DELETE | row=16138 | iso=READ UNCOMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:22.719 | node2 | tx=T0180 | op=DELETE | row=16138 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
+
+[Run 3/3] [PASS] Isolation: READ COMMITTED
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:22.735 | node2 | tx=T0181 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:22.735 | node1 | tx=T0182 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:22.735 | node2 | tx=T0181 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:22.735 | node1 | tx=T0182 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:22.861 | node1 | tx=T0182 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:22.896 | node2 | tx=T0181 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:22.971 | node2 | tx=T0182 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:23.007 | node1 | tx=T0181 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:23.009 | node3 | tx=T0184 | op=DELETE | row=16141 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:23.009 | node1 | tx=T0185 | op=UPDATE | row=16141 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:23.010 | node3 | tx=T0184 | op=DELETE | row=16141 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:23.010 | node1 | tx=T0185 | op=UPDATE | row=16141 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:23.135 | node3 | tx=T0184 | op=DELETE | row=16141 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:23.170 | node1 | tx=T0185 | op=UPDATE | row=16141 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:23.246 | node1 | tx=T0184 | op=DELETE | row=16141 | iso=READ COMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:23.281 | node3 | tx=T0185 | op=UPDATE | row=16141 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:23.283 | node2 | tx=T0187 | op=DELETE | row=16144 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:23.283 | node1 | tx=T0188 | op=DELETE | row=16144 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:23.283 | node2 | tx=T0187 | op=DELETE | row=16144 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:23.283 | node1 | tx=T0188 | op=DELETE | row=16144 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-04 11:32:23.408 | node2 | tx=T0187 | op=DELETE | row=16144 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:23.409 | node1 | tx=T0188 | op=DELETE | row=16144 | iso=READ COMMITTED | COMMIT
+      2026-12-04 11:32:23.519 | node1 | tx=T0187 | op=DELETE | row=16144 | iso=READ COMMITTED | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:23.520 | node2 | tx=T0188 | op=DELETE | row=16144 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
+
+[Run 3/3] [PASS] Isolation: REPEATABLE READ
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:23.531 | node2 | tx=T0189 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:23.531 | node2 | tx=T0189 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:23.531 | node1 | tx=T0190 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:23.531 | node1 | tx=T0190 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:23.656 | node1 | tx=T0190 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:23.691 | node2 | tx=T0189 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:23.767 | node2 | tx=T0190 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:23.802 | node1 | tx=T0189 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:23.804 | node3 | tx=T0192 | op=DELETE | row=16147 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:23.804 | node3 | tx=T0192 | op=DELETE | row=16147 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:23.805 | node1 | tx=T0193 | op=UPDATE | row=16147 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:23.805 | node1 | tx=T0193 | op=UPDATE | row=16147 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:23.930 | node3 | tx=T0192 | op=DELETE | row=16147 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:23.965 | node1 | tx=T0193 | op=UPDATE | row=16147 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:24.041 | node1 | tx=T0192 | op=DELETE | row=16147 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:24.076 | node3 | tx=T0193 | op=UPDATE | row=16147 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:24.079 | node2 | tx=T0195 | op=DELETE | row=16150 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:24.079 | node1 | tx=T0196 | op=DELETE | row=16150 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:24.079 | node2 | tx=T0195 | op=DELETE | row=16150 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:24.079 | node1 | tx=T0196 | op=DELETE | row=16150 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-04 11:32:24.205 | node2 | tx=T0195 | op=DELETE | row=16150 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:24.205 | node1 | tx=T0196 | op=DELETE | row=16150 | iso=REPEATABLE READ | COMMIT
+      2026-12-04 11:32:24.316 | node2 | tx=T0196 | op=DELETE | row=16150 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+      2026-12-04 11:32:24.316 | node1 | tx=T0195 | op=DELETE | row=16150 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+
+[Run 3/3] [PASS] Isolation: SERIALIZABLE
+  3A: Concurrent UPDATE(node1) + UPDATE(node2) -> winner=S3C3A_WRITER_NODE2, conflicts=1, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:24.325 | node2 | tx=T0197 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:24.325 | node2 | tx=T0197 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:24.325 | node1 | tx=T0198 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:24.325 | node1 | tx=T0198 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:24.451 | node1 | tx=T0198 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:24.485 | node2 | tx=T0197 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:24.562 | node2 | tx=T0198 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:24.596 | node1 | tx=T0197 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_OK (from=node2)
+  3B: Concurrent UPDATE(node1) + DELETE(node3) -> converged=UPDATED_SURVIVED, conflicts=1, 3-node=OK (node1=21 == node2=10 + node3=11)
+      2026-12-04 11:32:24.599 | node3 | tx=T0200 | op=DELETE | row=16153 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:24.599 | node3 | tx=T0200 | op=DELETE | row=16153 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:24.599 | node1 | tx=T0201 | op=UPDATE | row=16153 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:24.599 | node1 | tx=T0201 | op=UPDATE | row=16153 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:24.724 | node3 | tx=T0200 | op=DELETE | row=16153 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:24.759 | node1 | tx=T0201 | op=UPDATE | row=16153 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:24.835 | node1 | tx=T0200 | op=DELETE | row=16153 | iso=SERIALIZABLE | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:24.870 | node3 | tx=T0201 | op=UPDATE | row=16153 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
+  3C: Concurrent DELETE(node1) + DELETE(node2) -> absent_everywhere=True, 3-node=OK (node1=20 == node2=10 + node3=10)
+      2026-12-04 11:32:24.872 | node2 | tx=T0203 | op=DELETE | row=16156 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:24.872 | node2 | tx=T0203 | op=DELETE | row=16156 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:24.872 | node1 | tx=T0204 | op=DELETE | row=16156 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:24.873 | node1 | tx=T0204 | op=DELETE | row=16156 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-04 11:32:24.998 | node1 | tx=T0204 | op=DELETE | row=16156 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:24.998 | node2 | tx=T0203 | op=DELETE | row=16156 | iso=SERIALIZABLE | COMMIT
+      2026-12-04 11:32:25.109 | node2 | tx=T0204 | op=DELETE | row=16156 | iso=SERIALIZABLE | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+      2026-12-04 11:32:25.109 | node1 | tx=T0203 | op=DELETE | row=16156 | iso=SERIALIZABLE | REPLICATE_OK (from=node2)
+
+Step 3 Case #3 Summary: 12/12 run(s) PASSED.

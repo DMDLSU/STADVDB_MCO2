@@ -1,0 +1,319 @@
+====================================================================================
+STEP 3 — CASE #1: Concurrent Multi-Node Reads (mode=simulated, runs=3)
+Timestamp: 2026-12-04 11:32:08.615
+====================================================================================
+Target Data Items: payment_id=1 (store_id=1) & payment_id=4 (store_id=2)
+
+[Run 1/3] [PASS] Isolation: READ UNCOMMITTED
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.3ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.15ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.22ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.54ms
+      2026-12-04 11:32:09.271 | node3 | tx=T0001 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.271 | node3 | tx=T0001 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.271 | node1 | tx=T0001 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.271 | node1 | tx=T0001 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.271 | node1 | tx=T0002 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.271 | node1 | tx=T0002 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.271 | node2 | tx=T0003 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.271 | node2 | tx=T0003 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.17ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.12ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.12ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.28ms
+      2026-12-04 11:32:09.273 | node2 | tx=T0004 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.273 | node2 | tx=T0004 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.273 | node1 | tx=T0004 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.273 | node1 | tx=T0004 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.273 | node3 | tx=T0005 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.273 | node3 | tx=T0005 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.273 | node1 | tx=T0006 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.273 | node1 | tx=T0006 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (found)
+
+[Run 1/3] [PASS] Isolation: READ COMMITTED
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.65ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.57ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.56ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.82ms
+      2026-12-04 11:32:09.297 | node3 | tx=T0007 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.297 | node3 | tx=T0007 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.297 | node1 | tx=T0008 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.298 | node2 | tx=T0009 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.298 | node1 | tx=T0007 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.298 | node1 | tx=T0008 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.298 | node2 | tx=T0009 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.298 | node1 | tx=T0007 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.47ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.41ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.38ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.63ms
+      2026-12-04 11:32:09.299 | node2 | tx=T0010 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.299 | node1 | tx=T0011 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.299 | node3 | tx=T0012 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.299 | node2 | tx=T0010 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.299 | node1 | tx=T0011 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.299 | node3 | tx=T0012 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.299 | node1 | tx=T0010 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.299 | node1 | tx=T0010 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (found)
+
+[Run 1/3] [PASS] Isolation: REPEATABLE READ
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.46ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.39ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.37ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.62ms
+      2026-12-04 11:32:09.306 | node3 | tx=T0013 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.307 | node1 | tx=T0014 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.307 | node2 | tx=T0015 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.307 | node3 | tx=T0013 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (not_found)
+      2026-12-04 11:32:09.307 | node1 | tx=T0014 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.307 | node2 | tx=T0015 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.307 | node1 | tx=T0013 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.307 | node1 | tx=T0013 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.4ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.35ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.32ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.54ms
+      2026-12-04 11:32:09.308 | node2 | tx=T0016 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.308 | node1 | tx=T0017 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.308 | node3 | tx=T0018 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.308 | node2 | tx=T0016 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (not_found)
+      2026-12-04 11:32:09.308 | node1 | tx=T0017 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.308 | node3 | tx=T0018 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.308 | node1 | tx=T0016 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.308 | node1 | tx=T0016 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (found)
+
+[Run 1/3] [PASS] Isolation: SERIALIZABLE
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.58ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.51ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.44ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.8ms
+      2026-12-04 11:32:09.316 | node3 | tx=T0019 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.316 | node1 | tx=T0020 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.316 | node2 | tx=T0021 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.316 | node3 | tx=T0019 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (not_found)
+      2026-12-04 11:32:09.317 | node1 | tx=T0020 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.317 | node2 | tx=T0021 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.317 | node1 | tx=T0019 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.317 | node1 | tx=T0019 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.42ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.36ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.35ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.56ms
+      2026-12-04 11:32:09.318 | node2 | tx=T0022 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.318 | node1 | tx=T0023 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.318 | node3 | tx=T0024 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.318 | node2 | tx=T0022 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (not_found)
+      2026-12-04 11:32:09.318 | node1 | tx=T0023 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.318 | node3 | tx=T0024 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.318 | node1 | tx=T0022 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.318 | node1 | tx=T0022 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (found)
+
+[Run 2/3] [PASS] Isolation: READ UNCOMMITTED
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.45ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.38ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.35ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.61ms
+      2026-12-04 11:32:09.325 | node3 | tx=T0025 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.325 | node1 | tx=T0026 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.325 | node2 | tx=T0027 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.326 | node3 | tx=T0025 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.326 | node1 | tx=T0026 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.326 | node2 | tx=T0027 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.326 | node1 | tx=T0025 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.326 | node1 | tx=T0025 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.38ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.33ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.31ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.51ms
+      2026-12-04 11:32:09.326 | node2 | tx=T0028 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.327 | node1 | tx=T0029 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.327 | node3 | tx=T0030 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.327 | node2 | tx=T0028 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.327 | node1 | tx=T0029 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.327 | node3 | tx=T0030 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.327 | node1 | tx=T0028 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.327 | node1 | tx=T0028 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (found)
+
+[Run 2/3] [PASS] Isolation: READ COMMITTED
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.71ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.6ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.74ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.78ms
+      2026-12-04 11:32:09.334 | node3 | tx=T0031 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.334 | node3 | tx=T0031 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.334 | node1 | tx=T0031 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.334 | node1 | tx=T0031 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.334 | node2 | tx=T0032 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.334 | node1 | tx=T0033 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.334 | node2 | tx=T0032 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.335 | node1 | tx=T0033 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.42ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.36ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.33ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.58ms
+      2026-12-04 11:32:09.335 | node2 | tx=T0034 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.335 | node1 | tx=T0035 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.335 | node3 | tx=T0036 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.335 | node2 | tx=T0034 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.335 | node1 | tx=T0035 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.336 | node3 | tx=T0036 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.336 | node1 | tx=T0034 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.336 | node1 | tx=T0034 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (found)
+
+[Run 2/3] [PASS] Isolation: REPEATABLE READ
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.51ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.43ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.41ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.68ms
+      2026-12-04 11:32:09.343 | node3 | tx=T0037 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.343 | node1 | tx=T0038 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.343 | node2 | tx=T0039 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.343 | node3 | tx=T0037 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (not_found)
+      2026-12-04 11:32:09.343 | node1 | tx=T0038 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.343 | node2 | tx=T0039 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.343 | node1 | tx=T0037 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.343 | node1 | tx=T0037 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.47ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.37ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.39ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.66ms
+      2026-12-04 11:32:09.344 | node2 | tx=T0040 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.344 | node1 | tx=T0041 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.344 | node3 | tx=T0042 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.344 | node2 | tx=T0040 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (not_found)
+      2026-12-04 11:32:09.344 | node1 | tx=T0041 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.344 | node3 | tx=T0042 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.344 | node1 | tx=T0040 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.344 | node1 | tx=T0040 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (found)
+
+[Run 2/3] [PASS] Isolation: SERIALIZABLE
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.46ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.39ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.37ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.62ms
+      2026-12-04 11:32:09.351 | node3 | tx=T0043 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.351 | node1 | tx=T0044 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.352 | node2 | tx=T0045 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.352 | node3 | tx=T0043 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (not_found)
+      2026-12-04 11:32:09.352 | node1 | tx=T0044 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.352 | node2 | tx=T0045 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.352 | node1 | tx=T0043 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.352 | node1 | tx=T0043 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.43ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.36ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.34ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.58ms
+      2026-12-04 11:32:09.353 | node2 | tx=T0046 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.353 | node1 | tx=T0047 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.353 | node3 | tx=T0048 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.353 | node2 | tx=T0046 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (not_found)
+      2026-12-04 11:32:09.353 | node1 | tx=T0047 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.353 | node3 | tx=T0048 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.353 | node1 | tx=T0046 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.353 | node1 | tx=T0046 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (found)
+
+[Run 3/3] [PASS] Isolation: READ UNCOMMITTED
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.16ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.08ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.15ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.24ms
+      2026-12-04 11:32:09.360 | node3 | tx=T0049 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.360 | node3 | tx=T0049 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.360 | node1 | tx=T0049 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.360 | node1 | tx=T0049 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.360 | node1 | tx=T0050 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.360 | node1 | tx=T0050 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.361 | node2 | tx=T0051 | op=READ | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.361 | node2 | tx=T0051 | op=READ | row=1 | iso=READ UNCOMMITTED | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.41ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.36ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.33ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.55ms
+      2026-12-04 11:32:09.361 | node2 | tx=T0052 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.361 | node1 | tx=T0053 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.361 | node3 | tx=T0054 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.361 | node2 | tx=T0052 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.362 | node1 | tx=T0053 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.362 | node3 | tx=T0054 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.362 | node1 | tx=T0052 | op=READ | row=4 | iso=READ UNCOMMITTED | TX_START
+      2026-12-04 11:32:09.362 | node1 | tx=T0052 | op=READ | row=4 | iso=READ UNCOMMITTED | COMMIT (found)
+
+[Run 3/3] [PASS] Isolation: READ COMMITTED
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.49ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.42ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.39ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.66ms
+      2026-12-04 11:32:09.369 | node3 | tx=T0055 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.369 | node1 | tx=T0056 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.369 | node2 | tx=T0057 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.369 | node3 | tx=T0055 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.369 | node1 | tx=T0056 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.369 | node2 | tx=T0057 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.369 | node1 | tx=T0055 | op=READ | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.369 | node1 | tx=T0055 | op=READ | row=1 | iso=READ COMMITTED | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.5ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.41ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.42ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.67ms
+      2026-12-04 11:32:09.370 | node2 | tx=T0058 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.370 | node1 | tx=T0059 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.370 | node3 | tx=T0060 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.370 | node2 | tx=T0058 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (not_found)
+      2026-12-04 11:32:09.370 | node1 | tx=T0059 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.370 | node3 | tx=T0060 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (found)
+      2026-12-04 11:32:09.370 | node1 | tx=T0058 | op=READ | row=4 | iso=READ COMMITTED | TX_START
+      2026-12-04 11:32:09.370 | node1 | tx=T0058 | op=READ | row=4 | iso=READ COMMITTED | COMMIT (found)
+
+[Run 3/3] [PASS] Isolation: REPEATABLE READ
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.51ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.43ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.4ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.69ms
+      2026-12-04 11:32:09.378 | node3 | tx=T0061 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.378 | node1 | tx=T0062 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.378 | node2 | tx=T0063 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.378 | node3 | tx=T0061 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (not_found)
+      2026-12-04 11:32:09.378 | node1 | tx=T0062 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.378 | node2 | tx=T0063 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.378 | node1 | tx=T0061 | op=READ | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.378 | node1 | tx=T0061 | op=READ | row=1 | iso=REPEATABLE READ | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.44ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.37ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.34ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.61ms
+      2026-12-04 11:32:09.379 | node2 | tx=T0064 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.379 | node1 | tx=T0065 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.379 | node3 | tx=T0066 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.379 | node2 | tx=T0064 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (not_found)
+      2026-12-04 11:32:09.379 | node1 | tx=T0065 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.379 | node3 | tx=T0066 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (found)
+      2026-12-04 11:32:09.379 | node1 | tx=T0064 | op=READ | row=4 | iso=REPEATABLE READ | TX_START
+      2026-12-04 11:32:09.379 | node1 | tx=T0064 | op=READ | row=4 | iso=REPEATABLE READ | COMMIT (found)
+
+[Run 3/3] [PASS] Isolation: SERIALIZABLE
+  1A: Store 1 Concurrent Reads (node1, node2, node3) -> identical=True, avg=0.5ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #1 MARY SMITH ($2.99) in 0.43ms
+    T_READ_2(node2): #1 MARY SMITH ($2.99) in 0.4ms
+    T_READ_3(node3): #1 MARY SMITH ($2.99) in 0.66ms
+      2026-12-04 11:32:09.386 | node3 | tx=T0067 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.387 | node1 | tx=T0068 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.387 | node2 | tx=T0069 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.387 | node3 | tx=T0067 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (not_found)
+      2026-12-04 11:32:09.387 | node1 | tx=T0068 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.387 | node2 | tx=T0069 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.387 | node1 | tx=T0067 | op=READ | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.387 | node1 | tx=T0067 | op=READ | row=1 | iso=SERIALIZABLE | COMMIT (found)
+  1B: Store 2 Concurrent Reads (node1, node3, node2) -> identical=True, avg=0.43ms, 3-node=OK (node1=20 == node2=10 + node3=10)
+    T_READ_1(node1): #4 PATRICIA JOHNSON ($5.99) in 0.32ms
+    T_READ_2(node3): #4 PATRICIA JOHNSON ($5.99) in 0.36ms
+    T_READ_3(node2): #4 PATRICIA JOHNSON ($5.99) in 0.6ms
+      2026-12-04 11:32:09.388 | node2 | tx=T0070 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.388 | node3 | tx=T0071 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.388 | node1 | tx=T0072 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.388 | node2 | tx=T0070 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (not_found)
+      2026-12-04 11:32:09.388 | node3 | tx=T0071 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.388 | node1 | tx=T0072 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (found)
+      2026-12-04 11:32:09.388 | node1 | tx=T0070 | op=READ | row=4 | iso=SERIALIZABLE | TX_START
+      2026-12-04 11:32:09.388 | node1 | tx=T0070 | op=READ | row=4 | iso=SERIALIZABLE | COMMIT (found)
+
+Step 3 Case #1 Summary: 12/12 run(s) PASSED.
