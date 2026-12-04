@@ -10,8 +10,12 @@ from services.tx_event_log import TxEventLogger
 from sharding.router import ShardRouter
 
 
+class _NodeUnreachableError(RuntimeError):
+    """Internal error raised when a node cannot be reached before SQL execution."""
+
+
 class WritePath:
-    """Async commit-first write path for UPDATE and DELETE transactions.
+    """Async commit-first write path for INSERT, UPDATE, and DELETE transactions.
 
     Flow:
       1. Use ShardRouter to pick primary_node:
@@ -19,7 +23,10 @@ class WritePath:
          - Owning partition (node2 for Store 1, node3 for Store 2) -> primary = local, replicate to node1.
          - Cross-partition request (e.g. Store 2 on node2) -> primary = node1, replicate to owning shard.
       2. Open a transaction on primary_node, lock the row (SELECT ... FOR UPDATE),
-         apply the UPDATE/DELETE, and COMMIT. Roll back and abort if any step fails.
+         apply the INSERT/UPDATE/DELETE, and COMMIT. Roll back and abort if any step fails.
+         When `primary_failover=True` and `primary_node` is unreachable before a transaction
+         starts, transparently fail over the primary write to the surviving peer replica
+         and queue replication back to the downed node via `replication_log`.
       3. After primary commit succeeds, trigger async replication via Replicator.
          If a peer is offline or fails, primary stays committed and the failure is recorded.
     """
@@ -33,6 +40,7 @@ class WritePath:
         recovery_hook: RecoveryHook | None = None,
         replicator: Replicator | None = None,
         event_logger: TxEventLogger | None = None,
+        primary_failover: bool = False,
     ):
         self.conn_manager = conn_manager
         self.router = router
@@ -40,6 +48,7 @@ class WritePath:
         self.replication_hook = replication_hook or ReplicationHook()
         self.recovery_hook = recovery_hook or RecoveryHook()
         self.event_logger = event_logger
+        self.primary_failover = bool(primary_failover)
         self.replicator = replicator or Replicator(
             conn_manager=self.conn_manager,
             router=self.router,
@@ -112,10 +121,25 @@ class WritePath:
         conn = None
         cursor = None
         try:
-            self.recovery_hook.before_node_operation(
-                primary_node, operation, {"payment_id": payment_id}
-            )
-            conn = self.conn_manager.get_connection(primary_node, iso_level)
+            try:
+                self.recovery_hook.before_node_operation(
+                    primary_node, operation, {"payment_id": payment_id}
+                )
+                conn = self.conn_manager.get_connection(primary_node, iso_level)
+            except Exception as exc:
+                self._emit_event(
+                    node=primary_node,
+                    tx_ref=tx_ref,
+                    operation=operation,
+                    event="ROLLBACK",
+                    row_key=payment_id,
+                    isolation_level=iso_level,
+                    detail=f"unreachable={exc}",
+                )
+                raise _NodeUnreachableError(
+                    f"Primary {operation} transaction failed on {primary_node}: {exc}"
+                ) from exc
+
             self._begin_transaction(conn)
             self._emit_event(
                 node=primary_node,
@@ -192,7 +216,7 @@ class WritePath:
                 isolation_level=iso_level,
             )
             return before_data, after_data
-        except LookupError:
+        except (LookupError, _NodeUnreachableError):
             raise
         except Exception as exc:
             if conn is not None:
@@ -270,35 +294,39 @@ class WritePath:
         failed_nodes = [r.target_node for r in results if not r.success]
         return replicated_nodes, failed_nodes, change.change_id
 
-    def execute_insert(
+    def _apply_primary_insert(
         self,
+        primary_node: str,
         customer_name: str,
         store_id: int,
         amount: Decimal,
         payment_date: datetime,
-    ) -> dict:
-        primary_node = self.router.get_primary_write_node(self.current_node, store_id)
-        replication_targets = self.router.get_replication_targets(
-            primary_node, store_id
-        )
-        all_targets = [primary_node, *replication_targets]
-
-        date_str = payment_date.strftime("%Y-%m-%d %H:%M:%S")
-        pre_payload = {
-            "customer_name": customer_name,
-            "store_id": store_id,
-            "amount": float(amount),
-            "payment_date": date_str,
-        }
-        self.replication_hook.before_write("INSERT", all_targets, pre_payload)
-        iso_level = self.replication_hook.get_isolation_level("WRITE")
-        tx_ref = self._next_tx_ref()
-
+        pre_payload: dict,
+        iso_level: str | None,
+        tx_ref: str,
+    ) -> int:
         conn = None
         cursor = None
         try:
-            self.recovery_hook.before_node_operation(primary_node, "INSERT", pre_payload)
-            conn = self.conn_manager.get_connection(primary_node, iso_level)
+            try:
+                self.recovery_hook.before_node_operation(
+                    primary_node, "INSERT", pre_payload
+                )
+                conn = self.conn_manager.get_connection(primary_node, iso_level)
+            except Exception as exc:
+                self._emit_event(
+                    node=primary_node,
+                    tx_ref=tx_ref,
+                    operation="INSERT",
+                    event="ROLLBACK",
+                    row_key=None,
+                    isolation_level=iso_level,
+                    detail=f"unreachable={exc}",
+                )
+                raise _NodeUnreachableError(
+                    f"Primary INSERT transaction failed on {primary_node}: {exc}"
+                ) from exc
+
             self._begin_transaction(conn)
             self._emit_event(
                 node=primary_node,
@@ -324,6 +352,9 @@ class WritePath:
                 row_key=payment_id,
                 isolation_level=iso_level,
             )
+            return payment_id
+        except _NodeUnreachableError:
+            raise
         except Exception as exc:
             if conn is not None:
                 try:
@@ -347,6 +378,69 @@ class WritePath:
                 cursor.close()
             if conn is not None:
                 conn.close()
+
+    def execute_insert(
+        self,
+        customer_name: str,
+        store_id: int,
+        amount: Decimal,
+        payment_date: datetime,
+    ) -> dict:
+        primary_node = self.router.get_primary_write_node(self.current_node, store_id)
+        replication_targets = self.router.get_replication_targets(
+            primary_node, store_id
+        )
+        all_targets = [primary_node, *replication_targets]
+
+        date_str = payment_date.strftime("%Y-%m-%d %H:%M:%S")
+        pre_payload = {
+            "customer_name": customer_name,
+            "store_id": store_id,
+            "amount": float(amount),
+            "payment_date": date_str,
+        }
+        self.replication_hook.before_write("INSERT", all_targets, pre_payload)
+        iso_level = self.replication_hook.get_isolation_level("WRITE")
+        tx_ref = self._next_tx_ref()
+
+        failover_from: str | None = None
+        try:
+            payment_id = self._apply_primary_insert(
+                primary_node=primary_node,
+                customer_name=customer_name,
+                store_id=store_id,
+                amount=amount,
+                payment_date=payment_date,
+                pre_payload=pre_payload,
+                iso_level=iso_level,
+                tx_ref=tx_ref,
+            )
+        except _NodeUnreachableError as exc:
+            if not self.primary_failover or not replication_targets:
+                raise
+            fallback_node = replication_targets[0]
+            self._emit_event(
+                node=primary_node,
+                tx_ref=tx_ref,
+                operation="INSERT",
+                event="TX_FAILOVER",
+                row_key=None,
+                isolation_level=iso_level,
+                detail=f"fallback={fallback_node};reason={exc}",
+            )
+            payment_id = self._apply_primary_insert(
+                primary_node=fallback_node,
+                customer_name=customer_name,
+                store_id=store_id,
+                amount=amount,
+                payment_date=payment_date,
+                pre_payload=pre_payload,
+                iso_level=iso_level,
+                tx_ref=tx_ref,
+            )
+            failover_from = primary_node
+            primary_node = fallback_node
+            replication_targets = [failover_from]
 
         after_data = {
             "payment_id": payment_id,
@@ -379,6 +473,7 @@ class WritePath:
             "tx_ref": tx_ref,
             "change_id": change_id,
             "primary_node": primary_node,
+            "failover_from": failover_from,
             "replication_targets": replication_targets,
             "written_nodes": written_nodes,
             "replicated_nodes": replicated_nodes,
@@ -413,16 +508,45 @@ class WritePath:
         iso_level = self.replication_hook.get_isolation_level("WRITE")
         tx_ref = self._next_tx_ref()
 
-        before_data, after_data = self._apply_primary_tx(
-            primary_node=primary_node,
-            operation="UPDATE",
-            payment_id=payment_id,
-            iso_level=iso_level,
-            tx_ref=tx_ref,
-            customer_name=customer_name,
-            amount=amount,
-            hold_ms=hold_ms,
-        )
+        failover_from: str | None = None
+        try:
+            before_data, after_data = self._apply_primary_tx(
+                primary_node=primary_node,
+                operation="UPDATE",
+                payment_id=payment_id,
+                iso_level=iso_level,
+                tx_ref=tx_ref,
+                customer_name=customer_name,
+                amount=amount,
+                hold_ms=hold_ms,
+            )
+        except _NodeUnreachableError as exc:
+            if not self.primary_failover or not replication_targets:
+                raise
+            fallback_node = replication_targets[0]
+            self._emit_event(
+                node=primary_node,
+                tx_ref=tx_ref,
+                operation="UPDATE",
+                event="TX_FAILOVER",
+                row_key=payment_id,
+                isolation_level=iso_level,
+                detail=f"fallback={fallback_node};reason={exc}",
+            )
+            before_data, after_data = self._apply_primary_tx(
+                primary_node=fallback_node,
+                operation="UPDATE",
+                payment_id=payment_id,
+                iso_level=iso_level,
+                tx_ref=tx_ref,
+                customer_name=customer_name,
+                amount=amount,
+                hold_ms=hold_ms,
+            )
+            failover_from = primary_node
+            primary_node = fallback_node
+            replication_targets = [failover_from]
+
         change_id, commit_ts = self._record_primary_commit(
             primary_node, "UPDATE", payment_id
         )
@@ -450,6 +574,7 @@ class WritePath:
             "tx_ref": tx_ref,
             "change_id": change_id,
             "primary_node": primary_node,
+            "failover_from": failover_from,
             "replication_targets": replication_targets,
             "written_nodes": written_nodes,
             "replicated_nodes": replicated_nodes,
@@ -480,14 +605,41 @@ class WritePath:
         iso_level = self.replication_hook.get_isolation_level("WRITE")
         tx_ref = self._next_tx_ref()
 
-        before_data, _ = self._apply_primary_tx(
-            primary_node=primary_node,
-            operation="DELETE",
-            payment_id=payment_id,
-            iso_level=iso_level,
-            tx_ref=tx_ref,
-            hold_ms=hold_ms,
-        )
+        failover_from: str | None = None
+        try:
+            before_data, _ = self._apply_primary_tx(
+                primary_node=primary_node,
+                operation="DELETE",
+                payment_id=payment_id,
+                iso_level=iso_level,
+                tx_ref=tx_ref,
+                hold_ms=hold_ms,
+            )
+        except _NodeUnreachableError as exc:
+            if not self.primary_failover or not replication_targets:
+                raise
+            fallback_node = replication_targets[0]
+            self._emit_event(
+                node=primary_node,
+                tx_ref=tx_ref,
+                operation="DELETE",
+                event="TX_FAILOVER",
+                row_key=payment_id,
+                isolation_level=iso_level,
+                detail=f"fallback={fallback_node};reason={exc}",
+            )
+            before_data, _ = self._apply_primary_tx(
+                primary_node=fallback_node,
+                operation="DELETE",
+                payment_id=payment_id,
+                iso_level=iso_level,
+                tx_ref=tx_ref,
+                hold_ms=hold_ms,
+            )
+            failover_from = primary_node
+            primary_node = fallback_node
+            replication_targets = [failover_from]
+
         change_id, commit_ts = self._record_primary_commit(
             primary_node, "DELETE", payment_id
         )
@@ -515,6 +667,7 @@ class WritePath:
             "tx_ref": tx_ref,
             "change_id": change_id,
             "primary_node": primary_node,
+            "failover_from": failover_from,
             "replication_targets": replication_targets,
             "written_nodes": written_nodes,
             "replicated_nodes": replicated_nodes,

@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+
+{% block title %}Recovery &amp; Failure Simulation - {{ current_node }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="toolbar">
+        <div>
+            <h1 style="margin-bottom: 4px;">Global Failure &amp; Recovery ({{ current_node }})</h1>
+            <p class="meta-text" style="margin-bottom: 0;">
+                Simulate node crashes, inspect pending/failed <code>replication_log</code> queues across peers, and replay missed writes when nodes recover.
+            </p>
+        </div>
+        <div class="search-form">
+            <form method="post" action="/recovery/auto-recovery" class="inline-form">
+                <input type="hidden" name="enabled" value="{{ 'false' if status.auto_recovery_enabled else 'true' }}">
+                <button class="btn btn-sm {{ 'btn-secondary' if status.auto_recovery_enabled else 'btn-success' }}" type="submit">
+                    {{ "Pause Auto-Recovery" if status.auto_recovery_enabled else "Resume Auto-Recovery" }}
+                </button>
+            </form>
+            <form method="post" action="/recovery/recover-all" class="inline-form">
+                <button class="btn btn-sm" type="submit">Recover All Online Nodes</button>
+            </form>
+        </div>
+    </div>
+
+    {% if msg %}
+    <div class="alert alert-success">{{ msg }}</div>
+    {% endif %}
+
+    {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    <div class="tx-meta-grid">
+        <div class="tx-meta-item">
+            <span class="tx-meta-label">Auto-Recovery Poller</span>
+            <span class="tx-meta-value">
+                <span class="tx-badge {{ 'tx-status-success' if status.auto_recovery_enabled else 'tx-status-pending' }}">
+                    {{ "ACTIVE" if status.auto_recovery_enabled else "PAUSED" }}
+                </span>
+                (every {{ "%.0f"|format(status.poll_interval_seconds) }}s)
+            </span>
+        </div>
+        <div class="tx-meta-item">
+            <span class="tx-meta-label">Last Health Poll</span>
+            <span class="tx-meta-value mono">{{ status.last_poll_at or "Not polled yet" }}</span>
+        </div>
+        <div class="tx-meta-item">
+            <span class="tx-meta-label">Pending / Failed Entries</span>
+            <span class="tx-meta-value">{{ status.pending_summary.total_incomplete }}</span>
+        </div>
+        <div class="tx-meta-item">
+            <span class="tx-meta-label">3-Node Consistency</span>
+            <span class="tx-meta-value">
+                {% if status.consistency.all_online %}
+                    {% if status.consistency.consistent %}
+                    <span class="tx-badge tx-status-success">CONSISTENT</span>
+                    ({{ status.consistency.counts.node1 }} = {{ status.consistency.counts.node2 }} + {{ status.consistency.counts.node3 }})
+                    {% else %}
+                    <span class="tx-badge tx-status-failed">DIVERGED</span>
+                    (node1={{ status.consistency.counts.node1 }}, node2+node3={{ status.consistency.counts.node2 + status.consistency.counts.node3 }})
+                    {% endif %}
+                {% else %}
+                    <span class="tx-badge tx-status-pending">DEGRADED (NODE OFFLINE)</span>
+                {% endif %}
+            </span>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Cluster Nodes &amp; Failure Controls</h2>
+    <p class="meta-text">
+        Tip for Step 4 live demos: Pause Auto-Recovery first if you want to inspect the diverged state after bringing a node online, then click <strong>Recover Now</strong> to replay missed writes on cue.
+    </p>
+    <div class="node-grid">
+        {% for node_id, info in status.cluster_health.items() %}
+        <div class="node-card">
+            <div class="node-card-header">
+                <strong>{{ node_id }} — {{ node_labels[node_id] }}</strong>
+                {% if info.online %}
+                <span class="tx-badge tx-status-success">ONLINE</span>
+                {% elif info.simulated_offline %}
+                <span class="tx-badge tx-status-failed">SIMULATED OFFLINE</span>
+                {% else %}
+                <span class="tx-badge tx-status-failed">UNREACHABLE</span>
+                {% endif %}
+            </div>
+            <div class="meta-text" style="margin-bottom: 0;">
+                Rows: <strong>{{ info.row_count if info.row_count is not none else "—" }}</strong> |
+                Queued for {{ node_id }}: <strong>{{ status.pending_summary.by_target[node_id] }}</strong>
+            </div>
+            {% if info.error %}
+            <div class="text-danger mono">{{ info.error }}</div>
+            {% endif %}
+            <div class="node-card-actions">
+                {% if info.simulated_offline %}
+                <form method="post" action="/recovery/simulate-online" class="inline-form">
+                    <input type="hidden" name="node_id" value="{{ node_id }}">
+                    <input type="hidden" name="auto_recover" value="false">
+                    <button class="btn btn-sm btn-secondary" type="submit">Bring Online Only</button>
+                </form>
+                <form method="post" action="/recovery/simulate-online" class="inline-form">
+                    <input type="hidden" name="node_id" value="{{ node_id }}">
+                    <input type="hidden" name="auto_recover" value="true">
+                    <button class="btn btn-sm btn-success" type="submit">Bring Online &amp; Recover</button>
+                </form>
+                {% else %}
+                <form method="post" action="/recovery/simulate-offline" class="inline-form">
+                    <input type="hidden" name="node_id" value="{{ node_id }}">
+                    <input type="hidden" name="reason" value="Simulated crash from Recovery UI">
+                    <button class="btn btn-sm btn-danger" type="submit">Simulate Failure</button>
+                </form>
+                {% if info.online %}
+                <form method="post" action="/recovery/recover/{{ node_id }}" class="inline-form">
+                    <button class="btn btn-sm" type="submit">Recover Now</button>
+                </form>
+                {% endif %}
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="toolbar">
+        <h2>Incomplete Replication Queue ({{ status.pending_summary.total_incomplete }})</h2>
+        <span class="meta-text" style="margin-bottom: 0;">
+            Entries with <code>status IN ('pending', 'failed')</code> stored on surviving peer nodes
+        </span>
+    </div>
+    {% if status.pending_summary.entries %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Log ID</th>
+                    <th>Source &rarr; Target</th>
+                    <th>Operation</th>
+                    <th>Payment ID</th>
+                    <th>Store</th>
+                    <th>Status</th>
+                    <th>Attempts</th>
+                    <th>Last Error</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in status.pending_summary.entries %}
+                <tr>
+                    <td class="mono">{{ entry.log_id }}</td>
+                    <td class="mono">{{ entry.source_node }} &rarr; {{ entry.target_node }}</td>
+                    <td><span class="tx-badge tx-op-{{ entry.operation|lower }}">{{ entry.operation }}</span></td>
+                    <td class="mono">{{ entry.row_key }}</td>
+                    <td>Store {{ entry.store_id }}</td>
+                    <td><span class="tx-badge tx-status-{{ entry.status|lower }}">{{ entry.status }}</span></td>
+                    <td>{{ entry.attempt_count }}</td>
+                    <td class="text-danger mono">{{ entry.last_error or "—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty-snapshot">No pending or failed replication entries across reachable nodes.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Recovery Replay History ({{ status.recovery_history|length }})</h2>
+    {% if status.recovery_history %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Recovered Node</th>
+                    <th>Trigger</th>
+                    <th>Peers Scanned</th>
+                    <th>Found</th>
+                    <th>Replayed OK</th>
+                    <th>Skipped (Idempotent/LWW)</th>
+                    <th>Failed</th>
+                    <th>Duration</th>
+                    <th>Ended At</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rec in status.recovery_history %}
+                <tr>
+                    <td class="mono"><strong>{{ rec.recovered_node }}</strong></td>
+                    <td>{{ rec.trigger }}</td>
+                    <td class="mono">{{ rec.peer_sources|join(", ") }}</td>
+                    <td>{{ rec.found_entries }}</td>
+                    <td>{{ rec.replayed_ok }}</td>
+                    <td>{{ rec.replayed_skipped }}</td>
+                    <td class="{{ 'text-danger' if rec.replayed_failed > 0 else '' }}">{{ rec.replayed_failed }}</td>
+                    <td class="mono">{{ "%.2f"|format(rec.duration_ms) }} ms</td>
+                    <td class="mono">{{ rec.ended_at }}</td>
+                </tr>
+                {% if rec.error %}
+                <tr>
+                    <td colspan="9" class="text-danger mono">Note: {{ rec.error }}</td>
+                </tr>
+                {% endif %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty-snapshot">No recovery replays executed yet in this session.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Recent Write / Replication Failures ({{ status.recent_failures|length }})</h2>
+    {% if status.recent_failures %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Target Node</th>
+                    <th>Operation</th>
+                    <th>Payment ID</th>
+                    <th>Source Node</th>
+                    <th>Error</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fail in status.recent_failures %}
+                <tr>
+                    <td class="mono">{{ fail.recorded_at }}</td>
+                    <td class="mono">{{ fail.node_id }}</td>
+                    <td><span class="tx-badge tx-op-{{ fail.operation|lower }}">{{ fail.operation }}</span></td>
+                    <td class="mono">{{ fail.row_key if fail.row_key is not none else "—" }}</td>
+                    <td class="mono">{{ fail.source_node or "—" }}</td>
+                    <td class="text-danger mono">{{ fail.error }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty-snapshot">No replication write failures recorded in this session.</p>
+    {% endif %}
+</div>
+{% endblock %}

@@ -434,3 +434,46 @@ tr:hover td {
     color: #dc2626;
     font-size: 12px;
 }
+
+.btn-success {
+    background-color: #16a34a;
+    color: #ffffff;
+}
+
+.btn-success:hover {
+    background-color: #15803d;
+}
+
+.tx-status-pending { background-color: #fef3c7; color: #92400e; }
+.tx-status-success { background-color: #dcfce7; color: #166534; }
+.tx-status-skipped { background-color: #e0e7ff; color: #3730a3; }
+
+.node-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+}
+
+.node-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 16px;
+    background-color: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.node-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.node-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}

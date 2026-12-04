@@ -28,6 +28,15 @@ if DB_ISOLATION_LEVEL not in VALID_ISOLATION_LEVELS:
     )
 
 TX_LOG_FILE = os.getenv("TX_LOG_FILE", "").strip()
+RECOVERY_POLL_INTERVAL_SECONDS = float(
+    os.getenv("RECOVERY_POLL_INTERVAL_SECONDS", "5")
+)
+RECOVERY_AUTO_ENABLED = os.getenv("RECOVERY_AUTO_ENABLED", "true").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
 
 NODE_LABELS = {
     "node1": "Central (Full)",

@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from datetime import datetime
 from urllib.parse import quote_plus
 
@@ -13,6 +14,8 @@ from config import (
     CURRENT_NODE,
     DB_ISOLATION_LEVEL,
     NODE_CONFIGS,
+    RECOVERY_AUTO_ENABLED,
+    RECOVERY_POLL_INTERVAL_SECONDS,
     TX_LOG_FILE,
     VALID_ISOLATION_LEVELS,
 )
@@ -20,6 +23,7 @@ from db.connection_manager import NodeConnectionManager
 from services.conflict_resolver import LastWriterWinsResolver
 from services.hooks import ConfigurableReplicationHook
 from services.payment_service import PaymentService
+from services.recovery_service import RecoveryService, SimulatedFailureRecoveryHook
 from services.replication_log import ReplicationLogStore
 from services.replicator import Replicator
 from services.tx_event_log import TxEventLogger
@@ -27,21 +31,18 @@ from services.tx_logger import TransactionLogger
 from services.write_path import WritePath
 from sharding.router import ShardRouter
 
-app = FastAPI(title="STADVDB MCO2 Store Payments")
-
-app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
-templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
-
 conn_manager = NodeConnectionManager(NODE_CONFIGS)
 router = ShardRouter()
 tx_logger = TransactionLogger()
 event_logger = TxEventLogger(log_file=TX_LOG_FILE or None)
 replication_hook = ConfigurableReplicationHook(isolation_level=DB_ISOLATION_LEVEL)
+recovery_hook = SimulatedFailureRecoveryHook()
 conflict_resolver = LastWriterWinsResolver()
 replication_log = ReplicationLogStore(conn_manager)
 replicator = Replicator(
     conn_manager=conn_manager,
     router=router,
+    recovery_hook=recovery_hook,
     conflict_resolver=conflict_resolver,
     replication_log=replication_log,
     event_logger=event_logger,
@@ -51,18 +52,47 @@ write_path = WritePath(
     router=router,
     current_node=CURRENT_NODE,
     replication_hook=replication_hook,
+    recovery_hook=recovery_hook,
     replicator=replicator,
     event_logger=event_logger,
+    primary_failover=True,
 )
 payment_service = PaymentService(
     conn_manager,
     router,
     CURRENT_NODE,
     replication_hook=replication_hook,
+    recovery_hook=recovery_hook,
     tx_logger=tx_logger,
     write_path=write_path,
     event_logger=event_logger,
 )
+recovery_service = RecoveryService(
+    conn_manager=conn_manager,
+    router=router,
+    replicator=replicator,
+    replication_log=replication_log,
+    recovery_hook=recovery_hook,
+    replication_hook=replication_hook,
+    event_logger=event_logger,
+    poll_interval_seconds=RECOVERY_POLL_INTERVAL_SECONDS,
+    auto_recovery_enabled=RECOVERY_AUTO_ENABLED,
+)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    recovery_service.start_poller()
+    try:
+        yield
+    finally:
+        recovery_service.stop_poller()
+
+
+app = FastAPI(title="STADVDB MCO2 Store Payments", lifespan=_lifespan)
+
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 
 class PaymentCreate(BaseModel):
@@ -81,13 +111,27 @@ class IsolationLevelUpdate(BaseModel):
     isolation_level: str
 
 
+class SimulateOfflineRequest(BaseModel):
+    node_id: str
+    reason: str = "Simulated node crash"
+
+
+class SimulateOnlineRequest(BaseModel):
+    node_id: str
+    auto_recover: bool | None = None
+
+
+class AutoRecoveryToggleRequest(BaseModel):
+    enabled: bool
+
+
 def _base_context(request: Request) -> dict:
     return {
         "request": request,
         "current_node": CURRENT_NODE,
         "current_node_label": NODE_CONFIGS[CURRENT_NODE]["label"],
         "app_env": APP_ENV,
-        "node_health": conn_manager.check_health(),
+        "node_health": recovery_service.get_cluster_health(),
     }
 
 
@@ -450,13 +494,171 @@ def api_replication_log(
         raise HTTPException(status_code=503, detail=str(exc))
 
 
+@app.get("/recovery", response_class=HTMLResponse)
+def recovery_page(request: Request, msg: str = "", error: str = ""):
+    ctx = _base_context(request)
+    ctx.update(
+        {
+            "status": recovery_service.get_status(),
+            "node_labels": {
+                node_id: cfg["label"] for node_id, cfg in NODE_CONFIGS.items()
+            },
+            "msg": msg,
+            "error": error,
+        }
+    )
+    return templates.TemplateResponse(request, "recovery.html", ctx)
+
+
+@app.post("/recovery/simulate-offline")
+def recovery_simulate_offline_form(
+    node_id: str = Form(...),
+    reason: str = Form("Simulated node crash"),
+):
+    try:
+        res = recovery_service.simulate_node_offline(node_id, reason=reason)
+        msg = f"Simulated failure active on {res['node_id']} ({res['reason']})."
+        return RedirectResponse(url=f"/recovery?msg={quote_plus(msg)}", status_code=303)
+    except ValueError as exc:
+        return RedirectResponse(
+            url=f"/recovery?error={quote_plus(str(exc))}", status_code=303
+        )
+
+
+@app.post("/recovery/simulate-online")
+def recovery_simulate_online_form(
+    node_id: str = Form(...),
+    auto_recover: str = Form("true"),
+):
+    should_recover = auto_recover.strip().lower() in ("1", "true", "yes", "on")
+    try:
+        res = recovery_service.simulate_node_online(
+            node_id, auto_recover=should_recover
+        )
+        if res["recovery"] is not None:
+            rec = res["recovery"]
+            msg = (
+                f"{res['node_id']} is back online and recovered: "
+                f"{rec['replayed_ok']} applied, {rec['replayed_skipped']} skipped, "
+                f"{rec['replayed_failed']} failed."
+            )
+        else:
+            msg = f"{res['node_id']} is back online (recovery not yet triggered)."
+        return RedirectResponse(url=f"/recovery?msg={quote_plus(msg)}", status_code=303)
+    except ValueError as exc:
+        return RedirectResponse(
+            url=f"/recovery?error={quote_plus(str(exc))}", status_code=303
+        )
+
+
+@app.post("/recovery/recover/{node_id}")
+def recovery_replay_node_form(node_id: str):
+    try:
+        res = recovery_service.recover_node(node_id, trigger="manual")
+        if res.error and res.found_entries == 0:
+            return RedirectResponse(
+                url=f"/recovery?error={quote_plus(res.error)}", status_code=303
+            )
+        msg = (
+            f"Recovery replay on {res.recovered_node}: found {res.found_entries}, "
+            f"applied {res.replayed_ok}, skipped {res.replayed_skipped}, "
+            f"failed {res.replayed_failed}."
+        )
+        return RedirectResponse(url=f"/recovery?msg={quote_plus(msg)}", status_code=303)
+    except ValueError as exc:
+        return RedirectResponse(
+            url=f"/recovery?error={quote_plus(str(exc))}", status_code=303
+        )
+
+
+@app.post("/recovery/recover-all")
+def recovery_replay_all_form():
+    results = recovery_service.recover_all_online_nodes(trigger="manual")
+    total_ok = sum(r["replayed_ok"] for r in results.values())
+    total_skipped = sum(r["replayed_skipped"] for r in results.values())
+    total_failed = sum(r["replayed_failed"] for r in results.values())
+    msg = (
+        f"Recovered all online nodes ({', '.join(results.keys()) or 'none'}): "
+        f"{total_ok} applied, {total_skipped} skipped, {total_failed} failed."
+    )
+    return RedirectResponse(url=f"/recovery?msg={quote_plus(msg)}", status_code=303)
+
+
+@app.post("/recovery/auto-recovery")
+def recovery_toggle_auto_form(enabled: str = Form(...)):
+    flag = enabled.strip().lower() in ("1", "true", "yes", "on")
+    updated = recovery_service.set_auto_recovery(flag)
+    state_label = "ACTIVE" if updated else "PAUSED"
+    msg = f"Background auto-recovery poller set to {state_label}."
+    return RedirectResponse(url=f"/recovery?msg={quote_plus(msg)}", status_code=303)
+
+
+@app.get("/api/recovery/status")
+def api_recovery_status():
+    return {
+        "current_node": CURRENT_NODE,
+        **recovery_service.get_status(),
+    }
+
+
+@app.post("/api/recovery/simulate-offline")
+def api_recovery_simulate_offline(payload: SimulateOfflineRequest):
+    try:
+        return recovery_service.simulate_node_offline(
+            payload.node_id, reason=payload.reason
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/recovery/simulate-online")
+def api_recovery_simulate_online(payload: SimulateOnlineRequest):
+    try:
+        return recovery_service.simulate_node_online(
+            payload.node_id, auto_recover=payload.auto_recover
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/recovery/recover/{node_id}")
+def api_recovery_replay_node(node_id: str):
+    try:
+        return recovery_service.recover_node(node_id, trigger="manual").to_dict()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/recovery/recover-all")
+def api_recovery_replay_all():
+    return {
+        "current_node": CURRENT_NODE,
+        "results": recovery_service.recover_all_online_nodes(trigger="manual"),
+    }
+
+
+@app.post("/api/recovery/auto-recovery")
+def api_recovery_toggle_auto(payload: AutoRecoveryToggleRequest):
+    updated = recovery_service.set_auto_recovery(payload.enabled)
+    return {
+        "current_node": CURRENT_NODE,
+        "auto_recovery_enabled": updated,
+    }
+
+
+@app.post("/api/recovery/poll")
+def api_recovery_poll_now():
+    return recovery_service.poll_once()
+
+
 @app.get("/health")
 def health_check():
     return {
         "status": "ok",
         "current_node": CURRENT_NODE,
         "app_env": APP_ENV,
-        "nodes": conn_manager.check_health(),
+        "nodes": recovery_service.get_cluster_health(),
+        "auto_recovery_enabled": recovery_service.is_auto_recovery_enabled(),
     }
 
 
