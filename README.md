@@ -73,7 +73,7 @@ mco2/
 From the repository root:
 
 ```powershell
-# Run unit & Step 5 evaluation tests via pytest
+# Run unit & Evaluation tests via pytest
 pytest app/tests/test_step5_evaluation.py -v
 
 # Execute all 7 MCO2 Step 3 & Step 4 test cases 3x each and log results to logs/step5/
