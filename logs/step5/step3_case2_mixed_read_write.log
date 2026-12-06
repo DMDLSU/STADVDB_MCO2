@@ -1,150 +1,150 @@
 ====================================================================================
-STEP 3 — CASE #2: Writer (UPDATE / DELETE) + Concurrent Readers (mode=simulated, runs=3, hold_ms=250)
-Timestamp: 2026-12-04 11:32:09.397
+STEP 3 — CASE #2: Writer (UPDATE / DELETE) + Concurrent Readers (mode=live, runs=3, hold_ms=600)
+Timestamp: 2026-12-05 21:29:31.790
 ====================================================================================
 
 [Run 1/3] [PASS] Isolation: READ UNCOMMITTED
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_READ_UNCOMMITTED (0.1ms, dirty_read=True, blocked=False), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:09.398 | node1 | tx=T0073 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
-      2026-12-04 11:32:09.398 | node1 | tx=T0073 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:09.648 | node1 | tx=T0073 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
-      2026-12-04 11:32:09.649 | node2 | tx=T0073 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(dirty) (0.1ms, dirty_delete=True), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:09.652 | node2 | tx=T0075 | op=DELETE | row=16051 | iso=READ UNCOMMITTED | TX_START
-      2026-12-04 11:32:09.653 | node2 | tx=T0075 | op=DELETE | row=16051 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:09.904 | node2 | tx=T0075 | op=DELETE | row=16051 | iso=READ UNCOMMITTED | COMMIT
-      2026-12-04 11:32:09.905 | node1 | tx=T0075 | op=DELETE | row=16051 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_READ_UNCOMMITTED (37.86ms, dirty_read=True, blocked=False), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:29:32.508 | node1 | tx=T0001 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-05 21:29:32.585 | node1 | tx=T0001 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:29:33.263 | node1 | tx=T0001 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-05 21:29:34.715 | node2 | tx=T0001 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(dirty) (34.46ms, dirty_delete=True), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:29:40.275 | node2 | tx=T0003 | op=DELETE | row=16210 | iso=READ UNCOMMITTED | TX_START
+      2026-12-05 21:29:40.359 | node2 | tx=T0003 | op=DELETE | row=16210 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:29:41.044 | node2 | tx=T0003 | op=DELETE | row=16210 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-05 21:29:42.557 | node1 | tx=T0003 | op=DELETE | row=16210 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node2)
 
 [Run 1/3] [PASS] Isolation: READ COMMITTED
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (0.03ms, dirty_read=False, blocked=False), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:09.912 | node1 | tx=T0076 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
-      2026-12-04 11:32:09.913 | node1 | tx=T0076 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:10.163 | node1 | tx=T0076 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
-      2026-12-04 11:32:10.164 | node2 | tx=T0076 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (0.04ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:10.166 | node2 | tx=T0078 | op=DELETE | row=16054 | iso=READ COMMITTED | TX_START
-      2026-12-04 11:32:10.166 | node2 | tx=T0078 | op=DELETE | row=16054 | iso=READ COMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:10.416 | node2 | tx=T0078 | op=DELETE | row=16054 | iso=READ COMMITTED | COMMIT
-      2026-12-04 11:32:10.417 | node1 | tx=T0078 | op=DELETE | row=16054 | iso=READ COMMITTED | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (37.14ms, dirty_read=False, blocked=False), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:29:46.865 | node1 | tx=T0004 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-05 21:29:46.942 | node1 | tx=T0004 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:29:47.626 | node1 | tx=T0004 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
+      2026-12-05 21:29:49.113 | node2 | tx=T0004 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (38.94ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:29:55.010 | node2 | tx=T0006 | op=DELETE | row=16213 | iso=READ COMMITTED | TX_START
+      2026-12-05 21:29:55.078 | node2 | tx=T0006 | op=DELETE | row=16213 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:29:55.746 | node2 | tx=T0006 | op=DELETE | row=16213 | iso=READ COMMITTED | COMMIT
+      2026-12-05 21:29:56.938 | node1 | tx=T0006 | op=DELETE | row=16213 | iso=READ COMMITTED | REPLICATE_OK (from=node2)
 
 [Run 1/3] [PASS] Isolation: REPEATABLE READ
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (0.12ms, dirty_read=False, blocked=False), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:10.423 | node1 | tx=T0079 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
-      2026-12-04 11:32:10.423 | node1 | tx=T0079 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
-      2026-12-04 11:32:10.674 | node1 | tx=T0079 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
-      2026-12-04 11:32:10.674 | node2 | tx=T0079 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (0.1ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:10.676 | node2 | tx=T0081 | op=DELETE | row=16057 | iso=REPEATABLE READ | TX_START
-      2026-12-04 11:32:10.676 | node2 | tx=T0081 | op=DELETE | row=16057 | iso=REPEATABLE READ | LOCK_ACQUIRED
-      2026-12-04 11:32:10.927 | node2 | tx=T0081 | op=DELETE | row=16057 | iso=REPEATABLE READ | COMMIT
-      2026-12-04 11:32:10.927 | node1 | tx=T0081 | op=DELETE | row=16057 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (36.14ms, dirty_read=False, blocked=False), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:30:01.239 | node1 | tx=T0007 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-05 21:30:01.321 | node1 | tx=T0007 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-05 21:30:02.003 | node1 | tx=T0007 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+      2026-12-05 21:30:03.165 | node2 | tx=T0007 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (39.2ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:30:09.075 | node2 | tx=T0009 | op=DELETE | row=16216 | iso=REPEATABLE READ | TX_START
+      2026-12-05 21:30:09.145 | node2 | tx=T0009 | op=DELETE | row=16216 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-05 21:30:09.819 | node2 | tx=T0009 | op=DELETE | row=16216 | iso=REPEATABLE READ | COMMIT
+      2026-12-05 21:30:10.966 | node1 | tx=T0009 | op=DELETE | row=16216 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
 
 [Run 1/3] [PASS] Isolation: SERIALIZABLE
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_SERIALIZABLE (179.46ms, dirty_read=False, blocked=True), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:10.933 | node1 | tx=T0082 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
-      2026-12-04 11:32:10.933 | node1 | tx=T0082 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
-      2026-12-04 11:32:11.183 | node1 | tx=T0082 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
-      2026-12-04 11:32:11.184 | node2 | tx=T0082 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(dirty) (179.34ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:11.186 | node2 | tx=T0084 | op=DELETE | row=16060 | iso=SERIALIZABLE | TX_START
-      2026-12-04 11:32:11.186 | node2 | tx=T0084 | op=DELETE | row=16060 | iso=SERIALIZABLE | LOCK_ACQUIRED
-      2026-12-04 11:32:11.436 | node2 | tx=T0084 | op=DELETE | row=16060 | iso=SERIALIZABLE | COMMIT
-      2026-12-04 11:32:11.437 | node1 | tx=T0084 | op=DELETE | row=16060 | iso=SERIALIZABLE | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_SERIALIZABLE (481.88ms, dirty_read=False, blocked=True), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:30:15.395 | node1 | tx=T0010 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-05 21:30:15.485 | node1 | tx=T0010 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-05 21:30:16.172 | node1 | tx=T0010 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
+      2026-12-05 21:30:17.378 | node2 | tx=T0010 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(after_lock_wait) (480.52ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:30:23.478 | node2 | tx=T0012 | op=DELETE | row=16219 | iso=SERIALIZABLE | TX_START
+      2026-12-05 21:30:23.553 | node2 | tx=T0012 | op=DELETE | row=16219 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-05 21:30:24.239 | node2 | tx=T0012 | op=DELETE | row=16219 | iso=SERIALIZABLE | COMMIT
+      2026-12-05 21:30:25.384 | node1 | tx=T0012 | op=DELETE | row=16219 | iso=SERIALIZABLE | REPLICATE_OK (from=node2)
 
 [Run 2/3] [PASS] Isolation: READ UNCOMMITTED
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_READ_UNCOMMITTED (0.12ms, dirty_read=True, blocked=False), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:11.453 | node1 | tx=T0085 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
-      2026-12-04 11:32:11.453 | node1 | tx=T0085 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:11.704 | node1 | tx=T0085 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
-      2026-12-04 11:32:11.704 | node2 | tx=T0085 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(dirty) (0.1ms, dirty_delete=True), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:11.715 | node2 | tx=T0087 | op=DELETE | row=16063 | iso=READ UNCOMMITTED | TX_START
-      2026-12-04 11:32:11.716 | node2 | tx=T0087 | op=DELETE | row=16063 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:11.966 | node2 | tx=T0087 | op=DELETE | row=16063 | iso=READ UNCOMMITTED | COMMIT
-      2026-12-04 11:32:11.967 | node1 | tx=T0087 | op=DELETE | row=16063 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_READ_UNCOMMITTED (44.33ms, dirty_read=True, blocked=False), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:30:30.097 | node1 | tx=T0013 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-05 21:30:30.179 | node1 | tx=T0013 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:30:30.864 | node1 | tx=T0013 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-05 21:30:32.108 | node2 | tx=T0013 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(dirty) (35.2ms, dirty_delete=True), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:30:38.090 | node2 | tx=T0015 | op=DELETE | row=16222 | iso=READ UNCOMMITTED | TX_START
+      2026-12-05 21:30:38.159 | node2 | tx=T0015 | op=DELETE | row=16222 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:30:38.830 | node2 | tx=T0015 | op=DELETE | row=16222 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-05 21:30:39.997 | node1 | tx=T0015 | op=DELETE | row=16222 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node2)
 
 [Run 2/3] [PASS] Isolation: READ COMMITTED
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (0.15ms, dirty_read=False, blocked=False), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:11.972 | node1 | tx=T0088 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
-      2026-12-04 11:32:11.973 | node1 | tx=T0088 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:12.223 | node1 | tx=T0088 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
-      2026-12-04 11:32:12.224 | node2 | tx=T0088 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (0.14ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:12.226 | node2 | tx=T0090 | op=DELETE | row=16066 | iso=READ COMMITTED | TX_START
-      2026-12-04 11:32:12.226 | node2 | tx=T0090 | op=DELETE | row=16066 | iso=READ COMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:12.476 | node2 | tx=T0090 | op=DELETE | row=16066 | iso=READ COMMITTED | COMMIT
-      2026-12-04 11:32:12.477 | node1 | tx=T0090 | op=DELETE | row=16066 | iso=READ COMMITTED | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (33.68ms, dirty_read=False, blocked=False), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:30:44.311 | node1 | tx=T0016 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-05 21:30:44.381 | node1 | tx=T0016 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:30:45.052 | node1 | tx=T0016 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
+      2026-12-05 21:30:46.213 | node2 | tx=T0016 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (33.42ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:30:52.097 | node2 | tx=T0018 | op=DELETE | row=16225 | iso=READ COMMITTED | TX_START
+      2026-12-05 21:30:52.164 | node2 | tx=T0018 | op=DELETE | row=16225 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:30:52.837 | node2 | tx=T0018 | op=DELETE | row=16225 | iso=READ COMMITTED | COMMIT
+      2026-12-05 21:30:53.997 | node1 | tx=T0018 | op=DELETE | row=16225 | iso=READ COMMITTED | REPLICATE_OK (from=node2)
 
 [Run 2/3] [PASS] Isolation: REPEATABLE READ
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (0.03ms, dirty_read=False, blocked=False), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:12.481 | node1 | tx=T0091 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
-      2026-12-04 11:32:12.481 | node1 | tx=T0091 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
-      2026-12-04 11:32:12.732 | node1 | tx=T0091 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
-      2026-12-04 11:32:12.732 | node2 | tx=T0091 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (0.05ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:12.733 | node2 | tx=T0093 | op=DELETE | row=16069 | iso=REPEATABLE READ | TX_START
-      2026-12-04 11:32:12.733 | node2 | tx=T0093 | op=DELETE | row=16069 | iso=REPEATABLE READ | LOCK_ACQUIRED
-      2026-12-04 11:32:12.984 | node2 | tx=T0093 | op=DELETE | row=16069 | iso=REPEATABLE READ | COMMIT
-      2026-12-04 11:32:12.984 | node1 | tx=T0093 | op=DELETE | row=16069 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (37.32ms, dirty_read=False, blocked=False), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:30:58.401 | node1 | tx=T0019 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-05 21:30:58.487 | node1 | tx=T0019 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-05 21:30:59.171 | node1 | tx=T0019 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+      2026-12-05 21:31:00.328 | node2 | tx=T0019 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (35.56ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:31:05.821 | node2 | tx=T0021 | op=DELETE | row=16228 | iso=REPEATABLE READ | TX_START
+      2026-12-05 21:31:05.889 | node2 | tx=T0021 | op=DELETE | row=16228 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-05 21:31:06.561 | node2 | tx=T0021 | op=DELETE | row=16228 | iso=REPEATABLE READ | COMMIT
+      2026-12-05 21:31:07.661 | node1 | tx=T0021 | op=DELETE | row=16228 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
 
 [Run 2/3] [PASS] Isolation: SERIALIZABLE
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_SERIALIZABLE (179.05ms, dirty_read=False, blocked=True), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:12.990 | node1 | tx=T0094 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
-      2026-12-04 11:32:12.990 | node1 | tx=T0094 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
-      2026-12-04 11:32:13.241 | node1 | tx=T0094 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
-      2026-12-04 11:32:13.241 | node2 | tx=T0094 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(dirty) (177.57ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:13.243 | node2 | tx=T0096 | op=DELETE | row=16072 | iso=SERIALIZABLE | TX_START
-      2026-12-04 11:32:13.244 | node2 | tx=T0096 | op=DELETE | row=16072 | iso=SERIALIZABLE | LOCK_ACQUIRED
-      2026-12-04 11:32:13.494 | node2 | tx=T0096 | op=DELETE | row=16072 | iso=SERIALIZABLE | COMMIT
-      2026-12-04 11:32:13.495 | node1 | tx=T0096 | op=DELETE | row=16072 | iso=SERIALIZABLE | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_SERIALIZABLE (479.65ms, dirty_read=False, blocked=True), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:31:11.958 | node1 | tx=T0022 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-05 21:31:12.034 | node1 | tx=T0022 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-05 21:31:12.713 | node1 | tx=T0022 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
+      2026-12-05 21:31:13.859 | node2 | tx=T0022 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(after_lock_wait) (473.42ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:31:19.602 | node2 | tx=T0024 | op=DELETE | row=16231 | iso=SERIALIZABLE | TX_START
+      2026-12-05 21:31:19.677 | node2 | tx=T0024 | op=DELETE | row=16231 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-05 21:31:20.349 | node2 | tx=T0024 | op=DELETE | row=16231 | iso=SERIALIZABLE | COMMIT
+      2026-12-05 21:31:21.478 | node1 | tx=T0024 | op=DELETE | row=16231 | iso=SERIALIZABLE | REPLICATE_OK (from=node2)
 
 [Run 3/3] [PASS] Isolation: READ UNCOMMITTED
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_READ_UNCOMMITTED (0.07ms, dirty_read=True, blocked=False), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:13.501 | node1 | tx=T0097 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
-      2026-12-04 11:32:13.501 | node1 | tx=T0097 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:13.752 | node1 | tx=T0097 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
-      2026-12-04 11:32:13.753 | node2 | tx=T0097 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(dirty) (0.06ms, dirty_delete=True), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:13.755 | node2 | tx=T0099 | op=DELETE | row=16075 | iso=READ UNCOMMITTED | TX_START
-      2026-12-04 11:32:13.756 | node2 | tx=T0099 | op=DELETE | row=16075 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:14.007 | node2 | tx=T0099 | op=DELETE | row=16075 | iso=READ UNCOMMITTED | COMMIT
-      2026-12-04 11:32:14.007 | node1 | tx=T0099 | op=DELETE | row=16075 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_READ_UNCOMMITTED (37.13ms, dirty_read=True, blocked=False), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:31:25.721 | node1 | tx=T0025 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | TX_START
+      2026-12-05 21:31:25.791 | node1 | tx=T0025 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:31:26.464 | node1 | tx=T0025 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-05 21:31:27.575 | node2 | tx=T0025 | op=UPDATE | row=1 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(dirty) (35.77ms, dirty_delete=True), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:31:32.971 | node2 | tx=T0027 | op=DELETE | row=16234 | iso=READ UNCOMMITTED | TX_START
+      2026-12-05 21:31:33.043 | node2 | tx=T0027 | op=DELETE | row=16234 | iso=READ UNCOMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:31:33.712 | node2 | tx=T0027 | op=DELETE | row=16234 | iso=READ UNCOMMITTED | COMMIT
+      2026-12-05 21:31:34.874 | node1 | tx=T0027 | op=DELETE | row=16234 | iso=READ UNCOMMITTED | REPLICATE_OK (from=node2)
 
 [Run 3/3] [PASS] Isolation: READ COMMITTED
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (0.05ms, dirty_read=False, blocked=False), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:14.014 | node1 | tx=T0100 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
-      2026-12-04 11:32:14.014 | node1 | tx=T0100 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:14.265 | node1 | tx=T0100 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
-      2026-12-04 11:32:14.265 | node2 | tx=T0100 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (0.11ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:14.266 | node2 | tx=T0102 | op=DELETE | row=16078 | iso=READ COMMITTED | TX_START
-      2026-12-04 11:32:14.266 | node2 | tx=T0102 | op=DELETE | row=16078 | iso=READ COMMITTED | LOCK_ACQUIRED
-      2026-12-04 11:32:14.517 | node2 | tx=T0102 | op=DELETE | row=16078 | iso=READ COMMITTED | COMMIT
-      2026-12-04 11:32:14.518 | node1 | tx=T0102 | op=DELETE | row=16078 | iso=READ COMMITTED | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (34.38ms, dirty_read=False, blocked=False), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:31:39.070 | node1 | tx=T0028 | op=UPDATE | row=1 | iso=READ COMMITTED | TX_START
+      2026-12-05 21:31:39.137 | node1 | tx=T0028 | op=UPDATE | row=1 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:31:39.806 | node1 | tx=T0028 | op=UPDATE | row=1 | iso=READ COMMITTED | COMMIT
+      2026-12-05 21:31:40.920 | node2 | tx=T0028 | op=UPDATE | row=1 | iso=READ COMMITTED | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (34.87ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:31:46.397 | node2 | tx=T0030 | op=DELETE | row=16237 | iso=READ COMMITTED | TX_START
+      2026-12-05 21:31:46.464 | node2 | tx=T0030 | op=DELETE | row=16237 | iso=READ COMMITTED | LOCK_ACQUIRED
+      2026-12-05 21:31:47.134 | node2 | tx=T0030 | op=DELETE | row=16237 | iso=READ COMMITTED | COMMIT
+      2026-12-05 21:31:48.320 | node1 | tx=T0030 | op=DELETE | row=16237 | iso=READ COMMITTED | REPLICATE_OK (from=node2)
 
 [Run 3/3] [PASS] Isolation: REPEATABLE READ
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (0.12ms, dirty_read=False, blocked=False), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:14.524 | node1 | tx=T0103 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
-      2026-12-04 11:32:14.524 | node1 | tx=T0103 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
-      2026-12-04 11:32:14.775 | node1 | tx=T0103 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
-      2026-12-04 11:32:14.776 | node2 | tx=T0103 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (0.11ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:14.777 | node2 | tx=T0105 | op=DELETE | row=16081 | iso=REPEATABLE READ | TX_START
-      2026-12-04 11:32:14.777 | node2 | tx=T0105 | op=DELETE | row=16081 | iso=REPEATABLE READ | LOCK_ACQUIRED
-      2026-12-04 11:32:15.028 | node2 | tx=T0105 | op=DELETE | row=16081 | iso=REPEATABLE READ | COMMIT
-      2026-12-04 11:32:15.028 | node1 | tx=T0105 | op=DELETE | row=16081 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=MARY SMITH (35.69ms, dirty_read=False, blocked=False), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:31:53.097 | node1 | tx=T0031 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+      2026-12-05 21:31:53.171 | node1 | tx=T0031 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-05 21:31:53.850 | node1 | tx=T0031 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+      2026-12-05 21:31:54.991 | node2 | tx=T0031 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=VISIBLE (33.42ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:32:00.489 | node2 | tx=T0033 | op=DELETE | row=16240 | iso=REPEATABLE READ | TX_START
+      2026-12-05 21:32:00.557 | node2 | tx=T0033 | op=DELETE | row=16240 | iso=REPEATABLE READ | LOCK_ACQUIRED
+      2026-12-05 21:32:01.229 | node2 | tx=T0033 | op=DELETE | row=16240 | iso=REPEATABLE READ | COMMIT
+      2026-12-05 21:32:02.310 | node1 | tx=T0033 | op=DELETE | row=16240 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
 
 [Run 3/3] [PASS] Isolation: SERIALIZABLE
-  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_SERIALIZABLE (179.38ms, dirty_read=False, blocked=True), 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:15.036 | node1 | tx=T0106 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
-      2026-12-04 11:32:15.036 | node1 | tx=T0106 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
-      2026-12-04 11:32:15.286 | node1 | tx=T0106 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
-      2026-12-04 11:32:15.287 | node2 | tx=T0106 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
-  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(dirty) (179.09ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=20 == node2=10 + node3=10)
-      2026-12-04 11:32:15.288 | node2 | tx=T0108 | op=DELETE | row=16084 | iso=SERIALIZABLE | TX_START
-      2026-12-04 11:32:15.289 | node2 | tx=T0108 | op=DELETE | row=16084 | iso=SERIALIZABLE | LOCK_ACQUIRED
-      2026-12-04 11:32:15.539 | node2 | tx=T0108 | op=DELETE | row=16084 | iso=SERIALIZABLE | COMMIT
-      2026-12-04 11:32:15.539 | node1 | tx=T0108 | op=DELETE | row=16084 | iso=SERIALIZABLE | REPLICATE_OK (from=node2)
+  2A: UPDATE(node1) + Concurrent Readers(node1, node2) -> during_same=S3C2_UPD_SERIALIZABLE (485.01ms, dirty_read=False, blocked=True), 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:32:06.531 | node1 | tx=T0034 | op=UPDATE | row=1 | iso=SERIALIZABLE | TX_START
+      2026-12-05 21:32:06.605 | node1 | tx=T0034 | op=UPDATE | row=1 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-05 21:32:07.286 | node1 | tx=T0034 | op=UPDATE | row=1 | iso=SERIALIZABLE | COMMIT
+      2026-12-05 21:32:08.416 | node2 | tx=T0034 | op=UPDATE | row=1 | iso=SERIALIZABLE | REPLICATE_OK (from=node1)
+  2B: DELETE(node2) + Concurrent Readers(node2, node1) -> during_same=DELETED(after_lock_wait) (468.69ms, dirty_delete=False), after_deleted=True, 3-node=OK (node1=16044 == node2=8054 + node3=7990)
+      2026-12-05 21:32:13.890 | node2 | tx=T0036 | op=DELETE | row=16243 | iso=SERIALIZABLE | TX_START
+      2026-12-05 21:32:13.958 | node2 | tx=T0036 | op=DELETE | row=16243 | iso=SERIALIZABLE | LOCK_ACQUIRED
+      2026-12-05 21:32:14.629 | node2 | tx=T0036 | op=DELETE | row=16243 | iso=SERIALIZABLE | COMMIT
+      2026-12-05 21:32:15.712 | node1 | tx=T0036 | op=DELETE | row=16243 | iso=SERIALIZABLE | REPLICATE_OK (from=node2)
 
 Step 3 Case #2 Summary: 12/12 isolation-run(s) PASSED.

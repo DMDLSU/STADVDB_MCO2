@@ -8,16 +8,18 @@ MCO2 Specification Reference (Step 3, Case #2 & Isolation Level Note):
 
 Test Design:
   - Subcase 2A (UPDATE + Concurrent Readers across Central & Owning Shard):
+      * Pre-opens reader sessions so TCP/TLS/session setup over WAN does not skew
+        query-level timing.
       * Writer on `node1` locks `payment_id` with `SELECT ... FOR UPDATE`, updates
         `customer_name` and `amount`, holds transaction open for `hold_ms`, commits,
         and replicates to `node2`.
-      * Same-node Reader (`node1`) and Peer-node Reader (`node2`) read *during* the
-        open uncommitted transaction window, and Post-Commit Readers read *after*
-        commit + replication.
+      * Same-node Reader (`node1`) and Peer-node Reader (`node2`) execute `SELECT`
+        inside the open uncommitted transaction window (after `LOCK_ACQUIRED` and
+        before `COMMIT`), and Post-Commit Readers read *after* commit + replication.
       * Evaluates isolation behavior empirically across all 4 levels:
-          - `READ UNCOMMITTED`: dirty read observed on same-node reader.
+          - `READ UNCOMMITTED`: dirty read observed before writer commits.
           - `READ COMMITTED` / `REPEATABLE READ`: dirty read prevented, non-blocking MVCC read.
-          - `SERIALIZABLE`: same-node reader blocks behind `FOR UPDATE` lock until commit.
+          - `SERIALIZABLE`: same-node reader blocks behind `FOR UPDATE` until writer commits.
   - Subcase 2B (DELETE + Concurrent Readers across Owning Shard & Central):
       * Inserts a temporary Store 1 payment (`node1` + `node2`), then Writer on `node2`
         locks and executes `DELETE`, holds `hold_ms`, commits on `node2`, and replicates
@@ -27,7 +29,7 @@ Test Design:
 
 Usage (from repository root):
   python app/scripts/step5/test_step3_case2_mixed_read_write.py --runs 3
-  python app/scripts/step5/test_step3_case2_mixed_read_write.py --runs 3 --isolation "REPEATABLE READ"
+  python app/scripts/step5/test_step3_case2_mixed_read_write.py --runs 3 --mode live --hold-ms 600
 """
 
 from __future__ import annotations
@@ -57,6 +59,28 @@ from step5.cluster_env import (
 )
 
 
+def _wait_for_lock_acquired(
+    ctx: ClusterTestContext, writer_node: str, op: str, timeout_s: float = 5.0
+) -> None:
+    deadline = time.perf_counter() + timeout_s
+    while time.perf_counter() < deadline:
+        events = ctx.event_logger.list_events()
+        if any(
+            e["node"] == writer_node and e["operation"] == op and e["event"] == "LOCK_ACQUIRED"
+            for e in events
+        ):
+            return
+        time.sleep(0.005)
+
+
+def _has_writer_committed(ctx: ClusterTestContext, writer_node: str, op: str) -> bool:
+    events = ctx.event_logger.list_events()
+    return any(
+        e["node"] == writer_node and e["operation"] == op and e["event"] == "COMMIT"
+        for e in events
+    )
+
+
 def _run_subcase_2a_update_plus_readers(
     ctx: ClusterTestContext,
     payment_id: int,
@@ -73,12 +97,12 @@ def _run_subcase_2a_update_plus_readers(
 
     new_name = f"S3C2_UPD_{isolation_level.replace(' ', '_')}"[:100]
     new_amount = Decimal("77.77")
-    writer_started = threading.Event()
-    read_offset_sec = min(hold_ms / 3.5, 90.0) / 1000.0
+    ready_barrier = threading.Barrier(3)
+    post_lock_delay_s = min(hold_ms * 0.28, 160.0) / 1000.0
 
     def writer_task() -> dict[str, Any]:
         wp = ctx.make_write_path("node1")
-        writer_started.set()
+        ready_barrier.wait()
         return wp.execute_update(
             payment_id=payment_id,
             store_id=store_id,
@@ -88,12 +112,38 @@ def _run_subcase_2a_update_plus_readers(
         )
 
     def during_reader_task(node_id: str) -> dict[str, Any]:
-        writer_started.wait()
-        time.sleep(read_offset_sec)
-        t0 = time.perf_counter()
-        row = ctx.fetch_row_direct(node_id, payment_id, isolation_level=isolation_level)
-        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
-        return {"node": node_id, "row": row, "elapsed_ms": elapsed_ms}
+        # Pre-open connection + SET SESSION ISOLATION LEVEL before starting race
+        conn = ctx.conn_manager.get_connection(node_id, isolation_level)
+        cursor = None
+        try:
+            ready_barrier.wait()
+            _wait_for_lock_acquired(ctx, "node1", "UPDATE")
+            time.sleep(post_lock_delay_s)
+
+            cursor = conn.cursor(dictionary=True)
+            t0 = time.perf_counter()
+            cursor.execute(
+                "SELECT payment_id, customer_name, store_id, amount, payment_date "
+                "FROM store_payments WHERE payment_id = %s",
+                (int(payment_id),),
+            )
+            raw_row = cursor.fetchone()
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+            # Brief settle check to detect whether writer had to COMMIT before SELECT unblocked
+            time.sleep(0.015)
+            writer_committed_first = _has_writer_committed(ctx, "node1", "UPDATE")
+            conn.commit()
+            return {
+                "node": node_id,
+                "row": ctx.format_row(raw_row),
+                "elapsed_ms": elapsed_ms,
+                "writer_committed_before_return": writer_committed_first,
+            }
+        finally:
+            if cursor is not None:
+                cursor.close()
+            conn.close()
 
     try:
         with ThreadPoolExecutor(max_workers=3) as pool:
@@ -111,19 +161,15 @@ def _run_subcase_2a_update_plus_readers(
         saw_dirty_read = (
             during_same["row"] is not None
             and during_same["row"]["customer_name"] == new_name
-            and during_same["elapsed_ms"] < (hold_ms * 0.65)
+            and not during_same["writer_committed_before_return"]
         )
-        reader_blocked = during_same["elapsed_ms"] >= (hold_ms * 0.5)
+        reader_blocked = bool(during_same["writer_committed_before_return"])
         after_converged = (
             after_n1 is not None
             and after_n1["customer_name"] == new_name
             and after_n1 == after_shard
         )
 
-        # Expected isolation invariants:
-        #   - READ UNCOMMITTED: allows dirty read (never fails consistency post-commit)
-        #   - READ COMMITTED / REPEATABLE READ: must NOT show dirty read
-        #   - SERIALIZABLE: must NOT show dirty read & blocks behind writer X-lock
         iso_behavior_valid = True
         if isolation_level in ("READ COMMITTED", "REPEATABLE READ", "SERIALIZABLE"):
             iso_behavior_valid = not saw_dirty_read
@@ -157,7 +203,6 @@ def _run_subcase_2b_delete_plus_readers(
     ctx.set_isolation_level(isolation_level)
     owning_shard = ctx.router.resolve_shard(store_id)
 
-    # Setup disposable row replicated across node1 and owning_shard
     setup_wp = ctx.make_write_path("node1")
     ins = setup_wp.execute_insert(
         customer_name="S3C2_TEMP_DELETE_TARGET",
@@ -168,13 +213,12 @@ def _run_subcase_2b_delete_plus_readers(
     temp_pid = int(ins["payment"]["payment_id"])
     ctx.event_logger.clear()
 
-    writer_started = threading.Event()
-    read_offset_sec = min(hold_ms / 3.5, 90.0) / 1000.0
+    ready_barrier = threading.Barrier(3)
+    post_lock_delay_s = min(hold_ms * 0.28, 160.0) / 1000.0
 
     def deleter_task() -> dict[str, Any]:
-        # Delete originates on owning_shard (node2) and replicates to central (node1)
         wp = ctx.make_write_path(owning_shard)
-        writer_started.set()
+        ready_barrier.wait()
         return wp.execute_delete(
             payment_id=temp_pid,
             store_id=store_id,
@@ -182,12 +226,36 @@ def _run_subcase_2b_delete_plus_readers(
         )
 
     def during_reader_task(node_id: str) -> dict[str, Any]:
-        writer_started.wait()
-        time.sleep(read_offset_sec)
-        t0 = time.perf_counter()
-        row = ctx.fetch_row_direct(node_id, temp_pid, isolation_level=isolation_level)
-        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
-        return {"node": node_id, "row": row, "elapsed_ms": elapsed_ms}
+        conn = ctx.conn_manager.get_connection(node_id, isolation_level)
+        cursor = None
+        try:
+            ready_barrier.wait()
+            _wait_for_lock_acquired(ctx, owning_shard, "DELETE")
+            time.sleep(post_lock_delay_s)
+
+            cursor = conn.cursor(dictionary=True)
+            t0 = time.perf_counter()
+            cursor.execute(
+                "SELECT payment_id, customer_name, store_id, amount, payment_date "
+                "FROM store_payments WHERE payment_id = %s",
+                (int(temp_pid),),
+            )
+            raw_row = cursor.fetchone()
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+            time.sleep(0.015)
+            writer_committed_first = _has_writer_committed(ctx, owning_shard, "DELETE")
+            conn.commit()
+            return {
+                "node": node_id,
+                "row": ctx.format_row(raw_row),
+                "elapsed_ms": elapsed_ms,
+                "writer_committed_before_return": writer_committed_first,
+            }
+        finally:
+            if cursor is not None:
+                cursor.close()
+            conn.close()
 
     try:
         with ThreadPoolExecutor(max_workers=3) as pool:
@@ -203,7 +271,8 @@ def _run_subcase_2b_delete_plus_readers(
         consistency = ctx.verify_three_node_consistency([(temp_pid, store_id)])
 
         saw_dirty_delete = (
-            during_same["row"] is None and during_same["elapsed_ms"] < (hold_ms * 0.65)
+            during_same["row"] is None
+            and not during_same["writer_committed_before_return"]
         )
         both_deleted_after = after_n1 is None and after_shard is None
         iso_behavior_valid = True
@@ -269,7 +338,12 @@ def run_step3_case2(
                 d_same = res_2a["during_same_node"]
                 d_name = d_same["row"]["customer_name"] if d_same["row"] else "None"
                 del_same = res_2b["during_same_node"]
-                del_vis = "VISIBLE" if del_same["row"] is not None else "DELETED(dirty)"
+                if del_same["row"] is not None:
+                    del_vis = "VISIBLE"
+                elif res_2b["saw_dirty_delete"]:
+                    del_vis = "DELETED(dirty)"
+                else:
+                    del_vis = "DELETED(after_lock_wait)"
                 logger.log(f"\n[Run {run_idx}/{runs}] [{status}] Isolation: {iso}")
                 logger.log(
                     f"  {res_2a['subcase']} -> during_same={d_name} ({d_same['elapsed_ms']}ms, "
@@ -313,7 +387,7 @@ def main() -> int:
     )
     parser.add_argument("--mode", choices=("auto", "live", "simulated"), default="auto")
     parser.add_argument("--runs", type=int, default=3, help="Repetitions (default: 3).")
-    parser.add_argument("--hold-ms", type=int, default=300, help="Writer pre-commit hold in ms.")
+    parser.add_argument("--hold-ms", type=int, default=500, help="Writer pre-commit hold in ms.")
     parser.add_argument(
         "--isolation",
         default="all",

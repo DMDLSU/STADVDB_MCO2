@@ -117,6 +117,7 @@ def run_full_step5_evaluation(
     master_logger = Step5Logger(master_log_path, overwrite=True)
 
     ctx = build_cluster_context(mode=mode)
+    effective_hold_ms = 500 if (ctx.mode == "live" and hold_ms == 250) else hold_ms
     started_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     t_start = time.perf_counter()
 
@@ -137,7 +138,7 @@ def run_full_step5_evaluation(
     res_s3c2 = run_step3_case2(
         ctx,
         runs=runs,
-        hold_ms=hold_ms,
+        hold_ms=effective_hold_ms,
         isolation_levels=all_levels,
         logger=_TeeStep5Logger(log_dir / "step3_case2_mixed_read_write.log", master_logger),
     )

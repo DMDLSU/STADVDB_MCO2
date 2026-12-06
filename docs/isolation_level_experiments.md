@@ -45,17 +45,17 @@ All four isolation levels are tested using the exact same workload via [simulate
 
 ---
 
-## 3. Measured Results
+## 3. Measured Live Proxmox Results (`mode=live`, 3 Repetitions)
 
 > [!NOTE]
-> Live execution against `103.231.240.136:61261` returned `MySQL Error 2003 (10060): connection timed out` at the time this document was generated (the Proxmox MySQL endpoints were unreachable from this network). Run the command in **Section 5** once connected to the Proxmox nodes and paste your measured numbers into the table below.
+> Measured against the live 3-node Proxmox MySQL 8+ cluster (`103.231.240.136:61261–61263`, `16,044` Sakila rows: `node1 = 16,044`, `node2 = 8,054`, `node3 = 7,990`) across 3 repetitions per isolation level (`logs/step5/step5_full_evaluation.log`).
 
-| Isolation Level | Case 1 Avg Read (ms) | Case 2 Same-Node Reader During Write (ms) | Case 2 Dirty Read Observed? | Case 3a Converged & LWW Conflicts | Case 3b Converged? | Deadlocks / Lock Waits Observed | 3-Node Check (`node1 == node2 ∪ node3`) |
+| Isolation Level | Case 1 Avg Read (ms) | Case 2 Same-Node `SELECT` During Write (ms) | Case 2 Dirty Read Observed? | Case 3a Converged & LWW Conflicts | Case 3b Converged? | Deadlocks / Lock Waits Observed | 3-Node Check (`node1 == node2 ∪ node3`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :---: |
-| **READ UNCOMMITTED** | `[TBD]` | `[TBD]` | `[Expected: True]` | `[TBD]` | `[TBD]` | `[Expected: None]` | `[PASS/FAIL]` |
-| **READ COMMITTED** | `[TBD]` | `[TBD]` | `[Expected: False]` | `[TBD]` | `[TBD]` | `[Expected: None on reads]` | `[PASS/FAIL]` |
-| **REPEATABLE READ** | `[TBD]` | `[TBD]` | `[Expected: False]` | `[TBD]` | `[TBD]` | `[Expected: None on reads]` | `[PASS/FAIL]` |
-| **SERIALIZABLE** | `[TBD]` | `[TBD]` | `[Expected: False]` | `[TBD]` | `[TBD]` | `[Expected: Reader blocks ~400ms behind writer]` | `[PASS/FAIL]` |
+| **READ UNCOMMITTED** | `620.67 ms` | `39.77 ms` | **`True` (3/3 runs)** | `Yes (3 conflicts / 3 runs)` | `Yes (3/3)` | `None on reads` | **PASS (`16,044 = 8,054 + 7,990`)** |
+| **READ COMMITTED** | `578.02 ms` | `35.07 ms` | `False` (0/3 runs) | `Yes (3 conflicts / 3 runs)` | `Yes (3/3)` | `None on plain reads` | **PASS (`16,044 = 8,054 + 7,990`)** |
+| **REPEATABLE READ** | `583.75 ms` | **`36.38 ms`** | `False` (0/3 runs) | `Yes (3 conflicts / 3 runs)` | `Yes (3/3)` | `None on plain reads` | **PASS (`16,044 = 8,054 + 7,990`)** |
+| **SERIALIZABLE** | `583.30 ms` | **`482.18 ms`** | `False` (0/3 runs) | `Yes (3 conflicts / 3 runs)` | `Yes (3/3)` | **Reader blocked `~446ms` behind writer `FOR UPDATE` (3/3 runs)** | **PASS (`16,044 = 8,054 + 7,990`)** |
 
 ---
 

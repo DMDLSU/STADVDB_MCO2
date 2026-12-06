@@ -145,13 +145,13 @@ After **every** test case and repetition (and after `finally`-block seed restora
 
 ---
 
-## 4. Logged Evaluation Results (3+ Executions per Test Case)
+## 4. Logged Live Proxmox Evaluation Results (3+ Executions per Test Case)
 
-All 7 test cases were executed **3 times each** via `run_all_step5_tests.py --runs 3` (`48/48` total test iterations passed in `15.94s`, with clean seed counts restored: `{'node1': 20, 'node2': 10, 'node3': 10}`). Full raw transcripts are stored in `logs/step5/step5_full_evaluation.log` and `logs/step5/step5_summary.json`.
+All 7 test cases were executed **3 times each** in **`mode=live`** against the deployed 3-node Proxmox MySQL 8+ cluster (`103.231.240.136:61261–61263`, `16,044` Sakila rows: `node1 = 16,044`, `node2 = 8,054`, `node3 = 7,990`). Every iteration (`48/48`) **PASSED**, and post-suite verification confirmed clean seed counts restored (`{'node1': 16044, 'node2': 8054, 'node3': 7990}`) and `0` incomplete `replication_log` rows remaining across all 3 nodes. Full raw transcripts are stored in `logs/step5/step5_full_evaluation.log` and `logs/step5/step5_summary.json`.
 
-### 4.1 Master Step 5 Evaluation Summary
+### 4.1 Master Step 5 Live Evaluation Summary (`mode=live`)
 
-| Test ID | MCO2 Step & Case | Repetitions | Subcases / Iterations Passed | Post-Run 3-Node Invariant | Verdict |
+| Test ID | MCO2 Step & Case | Repetitions | Subcases / Iterations Passed | Post-Run 3-Node Invariant (`16,044 = 8,054 + 7,990`) | Verdict |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | **TC-S3-01** | Step 3 Case #1 — Concurrent Multi-Node Reads | 3x (x 4 levels) | `12 / 12` (24 subcases) | `node1 == node2 ∪ node3` | **PASS** |
 | **TC-S3-02** | Step 3 Case #2 — Writer (`UPDATE`/`DELETE`) + Readers | 3x (x 4 levels) | `12 / 12` (24 subcases) | `node1 == node2 ∪ node3` | **PASS** |
@@ -163,66 +163,78 @@ All 7 test cases were executed **3 times each** via `run_all_step5_tests.py --ru
 
 ---
 
-### 4.2 Step 3 Isolation Level Comparison Matrix (Averaged Across 3 Runs)
+### 4.2 Step 3 Live Proxmox Isolation Level Comparison Matrix (Averaged Across 3 Runs)
 
-*(Pre-commit writer hold `hold_ms = 250ms`, reader offset `~71ms` into open transaction)*
+*(Measured over live WAN connections to `103.231.240.136:61261–61263`; TC-S3-01 includes full cross-shard connection checkout + fallback, while TC-S3-02 pre-opens reader sessions to measure pure single-`SELECT` latency under `hold_ms = 600ms`)*
 
-| Isolation Level | TC-S3-01 Avg Read (ms) | TC-S3-02 Same-Node Read During Write (ms) | Dirty Read Observed? (2A) | Dirty Delete Observed? (2B) | Reader Blocked Behind Writer? | TC-S3-03A LWW Conflicts (3 Runs) | 3-Node Consistency |
+| Isolation Level | TC-S3-01 Avg 3-Node Read (ms) | TC-S3-02 Same-Node `SELECT` During Write (ms) | Dirty Read Observed? (2A) | Dirty Delete Observed? (2B) | Reader Blocked Behind Writer? | TC-S3-03A LWW Conflicts (3 Runs) | 3-Node Consistency (`16,044` rows) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`READ UNCOMMITTED`** | `0.42 ms` | `0.11 ms` | **Yes (`True`)** | **Yes (`True`)** | No (`False`) | `3` (1/run) | **PASS** |
-| **`READ COMMITTED`** | `0.39 ms` | `0.12 ms` | No (`False`) | No (`False`) | No (`False`) | `3` (1/run) | **PASS** |
-| **`REPEATABLE READ`** *(Selected)* | `0.41 ms` | `0.15 ms` | No (`False`) | No (`False`) | No (`False`) | `3` (1/run) | **PASS** |
-| **`SERIALIZABLE`** | `0.43 ms` | **`179.09 ms`** | No (`False`) | No (`False`) | **Yes (`True`)** | `3` (1/run) | **PASS** |
+| **`READ UNCOMMITTED`** | `620.67 ms` | `39.77 ms` | **Yes (`True`, 3/3)** | **Yes (`True`, 3/3)** | No (`False`) | `3` (1/run) | **PASS** |
+| **`READ COMMITTED`** | `578.02 ms` | `35.07 ms` | No (`False`, 0/3) | No (`False`, 0/3) | No (`False`) | `3` (1/run) | **PASS** |
+| **`REPEATABLE READ`** *(Selected)* | `583.75 ms` | **`36.38 ms`** | No (`False`, 0/3) | No (`False`, 0/3) | No (`False`) | `3` (1/run) | **PASS** |
+| **`SERIALIZABLE`** | `583.30 ms` | **`482.18 ms`** | No (`False`, 0/3) | No (`False`, 0/3) | **Yes (`True`, 3/3)** | `3` (1/run) | **PASS** |
 
-#### Justification of Optimal Isolation Level (`REPEATABLE READ`)
-1. **`READ UNCOMMITTED` is unsafe:** In **TC-S3-02**, same-node readers observed uncommitted `UPDATE` names (`S3C2_UPD_READ_UNCOMMITTED`) and uncommitted `DELETE`s before primary commit. Any rollback on the writer would leave clients acting on phantom data.
-2. **`SERIALIZABLE` degrades read concurrency by >1,000x under write contention:** Because InnoDB converts plain `SELECT`s into `LOCK IN SHARE MODE`, same-node readers in **TC-S3-02** blocked for **`179.09 ms`** (`~250ms hold - 71ms offset`) waiting for the writer's `FOR UPDATE` lock to release, severely throttling mixed read/write throughput.
-3. **`READ COMMITTED` vs. `REPEATABLE READ`:** Both achieve sub-millisecond (`0.12–0.15 ms`) non-blocking MVCC reads in **TC-S3-02**, but `READ COMMITTED` permits non-repeatable and phantom reads across multi-query operations (such as `/reports` revenue aggregations). **`REPEATABLE READ`** (paired with `SELECT ... FOR UPDATE` on writes and LWW conflict resolution across nodes) prevents dirty, non-repeatable, and phantom reads while sustaining maximum concurrent read throughput.
+#### Justification of Optimal Isolation Level (`REPEATABLE READ`) from Live Proxmox Data
+1. **`READ UNCOMMITTED` violates consistency:** In all 3 live Proxmox runs of **TC-S3-02**, same-node readers read the uncommitted `S3C2_UPD_READ_UNCOMMITTED` string (`39.77 ms`) and uncommitted `DELETE`s before the writer committed. Any rollback would expose invalid payment records to users.
+2. **`SERIALIZABLE` degrades read latency by `13.3x` under write contention:** Because MySQL 8+ InnoDB converts plain `SELECT`s into `LOCK IN SHARE MODE`, same-node readers in **TC-S3-02** blocked behind the writer's `FOR UPDATE` X-lock for **`482.18 ms`** (versus **`36.38 ms`** under `REPEATABLE READ`), slashing concurrent read/write throughput and increasing deadlock/lock-wait risk.
+3. **`REPEATABLE READ` achieves full consistency with zero reader lock waits:** Both `READ COMMITTED` (`35.07 ms`) and `REPEATABLE READ` (`36.38 ms`) serve non-blocking MVCC snapshots at full wire speed, while `REPEATABLE READ` additionally prevents non-repeatable and phantom reads across multi-query transactions (such as `/reports` aggregations). Paired with row-level `SELECT ... FOR UPDATE` on writes and LWW conflict resolution across nodes, **`REPEATABLE READ`** is the optimal default.
 
 ---
 
-### 4.3 Step 4 Global Failure & Recovery Run-by-Run Results
+### 4.3 Step 4 Live Proxmox Global Failure & Recovery Run-by-Run Results
 
-| Test ID | Run #1 | Run #2 | Run #3 | Key Verified Behavior |
+| Test ID | Run #1 | Run #2 | Run #3 | Key Verified Behavior on Live Proxmox |
 | :--- | :--- | :--- | :--- | :--- |
-| **TC-S4-01**<br>*(Peer -> Central Fail)* | **PASS** (`n2=2, n3=2` failed logs; report fallback `['node2','node3']`) | **PASS** (`n2=2, n3=2` failed logs; report fallback `['node2','node3']`) | **PASS** (`n2=2, n3=2` failed logs; report fallback `['node2','node3']`) | `node2` & `node3` commit `INSERT`+`UPDATE` locally; `node1` misses all 4; users shielded via dual-shard merge. |
-| **TC-S4-02**<br>*(Central Recovery)* | **PASS** (`replayed_ok=4` in `0.76ms`; `0` remaining; idemp=`0`) | **PASS** (`replayed_ok=4` in `0.58ms`; `0` remaining; idemp=`0`) | **PASS** (`replayed_ok=4` in `0.62ms`; `0` remaining; idemp=`0`) | `node1` replays missed `INSERT` & `UPDATE` logs from `node2` & `node3` chronologically alongside live reads. |
-| **TC-S4-03**<br>*(Central -> Shard Fail)* | **PASS** (`node2`: 2 queued; `node3`: 2 queued; read failover=`True`) | **PASS** (`node2`: 2 queued; `node3`: 2 queued; read failover=`True`) | **PASS** (`node2`: 2 queued; `node3`: 2 queued; read failover=`True`) | `node1` commits primary `INSERT`+`UPDATE`, queues `failed` logs for downed shard, and serves failover reads. |
-| **TC-S4-04**<br>*(Shard Recovery)* | **PASS** (`node2`: `2` ok in `0.44ms`; `node3`: `2` ok in `0.41ms`) | **PASS** (`node2`: `2` ok in `0.42ms`; `node3`: `2` ok in `0.39ms`) | **PASS** (`node2`: `2` ok in `0.43ms`; `node3`: `2` ok in `0.40ms`) | Both `node2` and `node3` replay missed `node1` `INSERT` & `UPDATE` logs cleanly and converge with `node1`. |
+| **TC-S4-01**<br>*(Peer -> Central Fail)* | **PASS** (`n2=2, n3=2` failed logs; report fallback `['node2','node3']`) | **PASS** (`n2=2, n3=2` failed logs; report fallback `['node2','node3']`) | **PASS** (`n2=2, n3=2` failed logs; report fallback `['node2','node3']`) | `node2` & `node3` commit staggered-ID `INSERT`s (`16157`, `16155`, etc.) & `UPDATE`s locally; `node1` misses all 4; users shielded via dual-shard merge. |
+| **TC-S4-02**<br>*(Central Recovery)* | **PASS** (`replayed_ok=4` in `5700.31ms`; `0` remaining; idemp=`0`) | **PASS** (`replayed_ok=4` in `5563.87ms`; `0` remaining; idemp=`0`) | **PASS** (`replayed_ok=4` in `5505.77ms`; `0` remaining; idemp=`0`) | `node1` replays all 4 missed `INSERT` & `UPDATE` logs from `node2` & `node3` chronologically (`16046 == 8055 + 7991` pre-cleanup). |
+| **TC-S4-03**<br>*(Central -> Shard Fail)* | **PASS** (`node2`: 2 queued; `node3`: 2 queued; read failover=`True`) | **PASS** (`node2`: 2 queued; `node3`: 2 queued; read failover=`True`) | **PASS** (`node2`: 2 queued; `node3`: 2 queued; read failover=`True`) | `node1` commits primary `INSERT`+`UPDATE`, queues `failed` logs in MySQL `replication_log`, and serves failover reads. |
+| **TC-S4-04**<br>*(Shard Recovery)* | **PASS** (`node2`: `2` ok in `2930.17ms`; `node3`: `2` ok in `2956.33ms`) | **PASS** (`node2`: `2` ok in `2861.67ms`; `node3`: `2` ok in `3021.66ms`) | **PASS** (`node2`: `2` ok in `3831.65ms`; `node3`: `2` ok in `3065.90ms`) | Both `node2` and `node3` replay missed `node1` `INSERT` & `UPDATE` logs cleanly (`0` remaining) and converge with `node1`. |
 
 ---
 
-### 4.4 Sample Logged Interleaving Traces (Excerpted from `logs/step5/`)
+### 4.4 Sample Live Proxmox Interleaving Traces (Excerpted from `logs/step5/`)
 
-**TC-S3-03 (Subcase 3B — Concurrent `UPDATE` on `node1` vs. `DELETE` on `node3` Converging via LWW Upsert):**
+**TC-S3-03 (Run 3 `READ COMMITTED` vs `REPEATABLE READ` — Both LWW Branches Verified Live on Proxmox):**
 ```text
-2026-12-04 11:01:46.305 | node3 | tx=T0096 | op=DELETE | row=16084 | iso=REPEATABLE READ | TX_START
-2026-12-04 11:01:46.305 | node1 | tx=T0097 | op=UPDATE | row=16084 | iso=REPEATABLE READ | TX_START
-2026-12-04 11:01:46.305 | node3 | tx=T0096 | op=DELETE | row=16084 | iso=REPEATABLE READ | LOCK_ACQUIRED
-2026-12-04 11:01:46.305 | node1 | tx=T0097 | op=UPDATE | row=16084 | iso=REPEATABLE READ | LOCK_ACQUIRED
-2026-12-04 11:01:46.431 | node3 | tx=T0096 | op=DELETE | row=16084 | iso=REPEATABLE READ | COMMIT
-2026-12-04 11:01:46.466 | node1 | tx=T0097 | op=UPDATE | row=16084 | iso=REPEATABLE READ | COMMIT
-2026-12-04 11:01:46.541 | node1 | tx=T0096 | op=DELETE | row=16084 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
-2026-12-04 11:01:46.577 | node3 | tx=T0097 | op=UPDATE | row=16084 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+# Subcase 3B (Run 3, READ COMMITTED) — DELETE on node3 commits newer than UPDATE on node1 -> converges to DELETED:
+2026-12-05 21:14:30.436 | node3 | tx=T0184 | op=DELETE | row=16141 | iso=READ COMMITTED  | TX_START
+2026-12-05 21:14:30.442 | node1 | tx=T0185 | op=UPDATE | row=16141 | iso=READ COMMITTED  | TX_START
+2026-12-05 21:14:30.515 | node1 | tx=T0185 | op=UPDATE | row=16141 | iso=READ COMMITTED  | LOCK_ACQUIRED
+2026-12-05 21:14:30.523 | node3 | tx=T0184 | op=DELETE | row=16141 | iso=READ COMMITTED  | LOCK_ACQUIRED
+2026-12-05 21:14:30.810 | node3 | tx=T0184 | op=DELETE | row=16141 | iso=READ COMMITTED  | COMMIT
+2026-12-05 21:14:30.822 | node1 | tx=T0185 | op=UPDATE | row=16141 | iso=READ COMMITTED  | COMMIT
+2026-12-05 21:14:32.043 | node3 | tx=T0185 | op=UPDATE | row=16141 | iso=READ COMMITTED  | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
+2026-12-05 21:14:32.109 | node1 | tx=T0184 | op=DELETE | row=16141 | iso=READ COMMITTED  | REPLICATE_OK (from=node3)
+
+# Subcase 3B (Run 3, REPEATABLE READ) — UPDATE on node1 commits newer than DELETE on node3 -> upserts & converges to UPDATED_SURVIVED:
+2026-12-05 21:14:49.028 | node3 | tx=T0192 | op=DELETE | row=16147 | iso=REPEATABLE READ | TX_START
+2026-12-05 21:14:49.029 | node1 | tx=T0193 | op=UPDATE | row=16147 | iso=REPEATABLE READ | TX_START
+2026-12-05 21:14:49.404 | node3 | tx=T0192 | op=DELETE | row=16147 | iso=REPEATABLE READ | COMMIT
+2026-12-05 21:14:49.419 | node1 | tx=T0193 | op=UPDATE | row=16147 | iso=REPEATABLE READ | COMMIT
+2026-12-05 21:14:50.715 | node3 | tx=T0193 | op=UPDATE | row=16147 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+2026-12-05 21:14:50.923 | node1 | tx=T0192 | op=DELETE | row=16147 | iso=REPEATABLE READ | REPLICATE_SKIPPED (reason=conflict_lww:older_timestamp)
 ```
 
-**TC-S4-04 (Run 3 — Partition `node3` Outage, Missed Central `INSERT` + `UPDATE`, and Recovery Replay):**
+**TC-S4-02 (Run 1 — Central `node1` Outage, Staggered-ID `INSERT`s on `node2` & `node3`, and Chronological Recovery Replay):**
 ```text
-2026-12-04 11:01:55.436 | node3 | tx=T0292 | op=RECOVERY | row=-     | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 3 node3 outage)
-2026-12-04 11:01:55.436 | node1 | tx=T0293 | op=UPDATE   | row=4     | iso=REPEATABLE READ | TX_START
-2026-12-04 11:01:55.436 | node1 | tx=T0294 | op=INSERT   | row=-     | iso=REPEATABLE READ | TX_START
-2026-12-04 11:01:55.436 | node1 | tx=T0293 | op=UPDATE   | row=4     | iso=REPEATABLE READ | LOCK_ACQUIRED
-2026-12-04 11:01:55.436 | node1 | tx=T0293 | op=UPDATE   | row=4     | iso=REPEATABLE READ | COMMIT
-2026-12-04 11:01:55.437 | node3 | tx=T0293 | op=UPDATE   | row=4     | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline...)
-2026-12-04 11:01:55.437 | node1 | tx=T0294 | op=INSERT   | row=16192 | iso=REPEATABLE READ | COMMIT
-2026-12-04 11:01:55.437 | node3 | tx=T0294 | op=INSERT   | row=16192 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline...)
-2026-12-04 11:01:55.437 | node3 | tx=T0295 | op=RECOVERY | row=-     | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
-2026-12-04 11:01:55.437 | node3 | tx=T0296 | op=RECOVERY | row=-     | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node3_r3;peers=node1)
-2026-12-04 11:01:55.438 | node3 | tx=T0296 | op=UPDATE   | row=4     | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-2026-12-04 11:01:55.438 | node3 | tx=T0296 | op=INSERT   | row=16192 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-2026-12-04 11:01:55.438 | node3 | tx=T0296 | op=RECOVERY | row=-     | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
-2026-12-04 11:01:55.438 | node3 | tx=T0297 | op=RECOVERY | row=-     | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
-2026-12-04 11:01:55.438 | node3 | tx=T0297 | op=RECOVERY | row=-     | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
+2026-12-05 21:16:01.648 | node1 | tx=T0220 | op=RECOVERY | row=-     | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 2 run 1 central outage)
+2026-12-05 21:16:02.011 | node3 | tx=T0221 | op=UPDATE   | row=4     | iso=REPEATABLE READ | COMMIT
+2026-12-05 21:16:02.023 | node2 | tx=T0222 | op=UPDATE   | row=1     | iso=REPEATABLE READ | COMMIT
+2026-12-05 21:16:02.046 | node2 | tx=T0223 | op=INSERT   | row=16166 | iso=REPEATABLE READ | COMMIT
+2026-12-05 21:16:02.056 | node3 | tx=T0224 | op=INSERT   | row=16164 | iso=REPEATABLE READ | COMMIT
+2026-12-05 21:16:03.103 | node1 | tx=T0222 | op=UPDATE   | row=1     | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline...)
+2026-12-05 21:16:03.141 | node1 | tx=T0221 | op=UPDATE   | row=4     | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline...)
+2026-12-05 21:16:03.173 | node1 | tx=T0223 | op=INSERT   | row=16166 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline...)
+2026-12-05 21:16:03.237 | node1 | tx=T0224 | op=INSERT   | row=16164 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline...)
+2026-12-05 21:16:03.914 | node1 | tx=T0225 | op=RECOVERY | row=-     | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
+2026-12-05 21:16:04.740 | node1 | tx=T0226 | op=RECOVERY | row=-     | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case2_r1;peers=node2,node3)
+2026-12-05 21:16:06.384 | node1 | tx=T0226 | op=UPDATE   | row=1     | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
+2026-12-05 21:16:07.559 | node1 | tx=T0226 | op=UPDATE   | row=4     | iso=REPEATABLE READ | REPLICATE_OK (from=node3)
+2026-12-05 21:16:08.738 | node1 | tx=T0226 | op=INSERT   | row=16164 | iso=REPEATABLE READ | REPLICATE_OK (from=node3)
+2026-12-05 21:16:09.846 | node1 | tx=T0226 | op=INSERT   | row=16166 | iso=REPEATABLE READ | REPLICATE_OK (from=node2)
+2026-12-05 21:16:09.988 | node1 | tx=T0226 | op=RECOVERY | row=-     | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=4;ok=4;skipped=0;failed=0;stopped_early=False)
+2026-12-05 21:16:10.354 | node1 | tx=T0227 | op=RECOVERY | row=-     | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node2,node3)
+2026-12-05 21:16:11.007 | node1 | tx=T0227 | op=RECOVERY | row=-     | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
 ```
 
 ---

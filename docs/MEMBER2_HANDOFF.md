@@ -218,16 +218,16 @@ app\venv\Scripts\python.exe app\scripts\simulate_concurrency.py --runs 3 --hold-
 | **REPEATABLE READ** *(Recommended)* | Prevented (MVCC) | Prevented (MVCC) | Prevented (MVCC + next-key locks) | Prevented (`FOR UPDATE` + LWW) | None on plain reads; row locks on writes |
 | **SERIALIZABLE** | Prevented | Prevented | Prevented | Prevented (`FOR UPDATE` + LWW) | **High** — plain `SELECT` blocks behind `FOR UPDATE` (`~hold_ms`); higher deadlock risk |
 
-### Table 2 — Measured Experiment Results (Populate from `--runs 3` Live Run)
+### Table 2 — Measured Experiment Results (Live Proxmox `--runs 3` Run)
 
-> Populate this table by running `simulate_concurrency.py --runs 3 --hold-ms 400 --rep-delay-ms 150 --log-file logs\step3_isolation.log` against the live Proxmox nodes (see [isolation_level_experiments.md](isolation_level_experiments.md)).
+> Measured against the live 3-node Proxmox cluster (`103.231.240.136:61261–61263`, `16,044` rows; see [step5_test_cases_and_results.md](step5_test_cases_and_results.md) and [isolation_level_experiments.md](isolation_level_experiments.md)).
 
 | Isolation Level | Case 1 Avg Read (ms) | Case 2 Same-Node Reader During Write (ms) | Case 2 Dirty Read? | Case 3a Converged & Conflicts | Case 3b Converged? | Deadlocks / Lock Waits | 3-Node Consistency (`node1 == node2 ∪ node3`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :---: |
-| **READ UNCOMMITTED** | `[TBD]` | `[TBD]` | `[Expected: True]` | `[TBD]` | `[TBD]` | `[TBD]` | `[PASS/FAIL]` |
-| **READ COMMITTED** | `[TBD]` | `[TBD]` | `[Expected: False]` | `[TBD]` | `[TBD]` | `[TBD]` | `[PASS/FAIL]` |
-| **REPEATABLE READ** | `[TBD]` | `[TBD]` | `[Expected: False]` | `[TBD]` | `[TBD]` | `[TBD]` | `[PASS/FAIL]` |
-| **SERIALIZABLE** | `[TBD]` | `[TBD]` | `[Expected: False]` | `[TBD]` | `[TBD]` | `[Expected: ~400ms reader wait]` | `[PASS/FAIL]` |
+| **READ UNCOMMITTED** | `620.67 ms` | `39.77 ms` | **`True` (3/3)** | `Yes (3 conflicts)` | `Yes (3/3)` | `None on reads` | **PASS (`16,044`)** |
+| **READ COMMITTED** | `578.02 ms` | `35.07 ms` | `False` (0/3) | `Yes (3 conflicts)` | `Yes (3/3)` | `None on plain reads` | **PASS (`16,044`)** |
+| **REPEATABLE READ** | `583.75 ms` | **`36.38 ms`** | `False` (0/3) | `Yes (3 conflicts)` | `Yes (3/3)` | `None on plain reads` | **PASS (`16,044`)** |
+| **SERIALIZABLE** | `583.30 ms` | **`482.18 ms`** | `False` (0/3) | `Yes (3 conflicts)` | `Yes (3/3)` | **Reader blocked `~446ms` behind `FOR UPDATE`** | **PASS (`16,044`)** |
 
 ---
 

@@ -1,57 +1,57 @@
 ====================================================================================
-STEP 4 — CASE #1: Replication Failure from Node 2 / Node 3 -> Central Node 1 (mode=simulated, runs=3)
-Timestamp: 2026-12-04 11:32:25.119
+STEP 4 — CASE #1: Replication Failure from Node 2 / Node 3 -> Central Node 1 (mode=live, runs=3)
+Timestamp: 2026-12-05 21:15:20.266
 ====================================================================================
 
 [Run 1/3] [PASS] local_committed=True, central_missed_all_4=True, queued_logs(node2=2, node3=2), user_shielded=True (fallback=['node2', 'node3'])
-    2026-12-04 11:32:25.120 | node1 | tx=T0205 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 1 run 1 central outage)
-    2026-12-04 11:32:25.121 | node2 | tx=T0206 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.121 | node2 | tx=T0206 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.121 | node2 | tx=T0206 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.122 | node2 | tx=T0207 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.122 | node3 | tx=T0208 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.122 | node3 | tx=T0209 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.122 | node1 | tx=T0206 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 1 central outage).)
-    2026-12-04 11:32:25.122 | node2 | tx=T0207 | op=INSERT | row=16052 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.122 | node3 | tx=T0208 | op=INSERT | row=16053 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.122 | node1 | tx=T0208 | op=INSERT | row=16053 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 1 central outage).)
-    2026-12-04 11:32:25.122 | node1 | tx=T0207 | op=INSERT | row=16052 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 1 central outage).)
-    2026-12-04 11:32:25.123 | node3 | tx=T0209 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.123 | node3 | tx=T0209 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.123 | node1 | tx=T0209 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 1 central outage).)
+    2026-12-05 21:15:20.938 | node1 | tx=T0205 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 1 run 1 central outage)
+    2026-12-05 21:15:21.157 | node2 | tx=T0206 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:21.207 | node3 | tx=T0207 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:21.268 | node3 | tx=T0208 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:21.273 | node2 | tx=T0206 | op=INSERT | row=16157 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:21.288 | node2 | tx=T0209 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:21.323 | node3 | tx=T0207 | op=INSERT | row=16155 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:21.341 | node3 | tx=T0208 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:15:21.355 | node2 | tx=T0209 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:15:21.418 | node3 | tx=T0208 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:21.425 | node2 | tx=T0209 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:22.150 | node1 | tx=T0206 | op=INSERT | row=16157 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 1 central outage).)
+    2026-12-05 21:15:22.188 | node1 | tx=T0207 | op=INSERT | row=16155 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 1 central outage).)
+    2026-12-05 21:15:22.201 | node1 | tx=T0209 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 1 central outage).)
+    2026-12-05 21:15:22.292 | node1 | tx=T0208 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 1 central outage).)
 
 [Run 2/3] [PASS] local_committed=True, central_missed_all_4=True, queued_logs(node2=2, node3=2), user_shielded=True (fallback=['node2', 'node3'])
-    2026-12-04 11:32:25.128 | node1 | tx=T0210 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 1 run 2 central outage)
-    2026-12-04 11:32:25.129 | node3 | tx=T0211 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.130 | node3 | tx=T0211 | op=INSERT | row=16056 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.130 | node1 | tx=T0211 | op=INSERT | row=16056 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 2 central outage).)
-    2026-12-04 11:32:25.130 | node2 | tx=T0212 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.130 | node2 | tx=T0212 | op=INSERT | row=16055 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.130 | node1 | tx=T0212 | op=INSERT | row=16055 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 2 central outage).)
-    2026-12-04 11:32:25.130 | node2 | tx=T0213 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.130 | node2 | tx=T0213 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.130 | node2 | tx=T0213 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.130 | node1 | tx=T0213 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 2 central outage).)
-    2026-12-04 11:32:25.130 | node3 | tx=T0214 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.131 | node3 | tx=T0214 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.131 | node3 | tx=T0214 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.131 | node1 | tx=T0214 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 2 central outage).)
+    2026-12-05 21:15:34.463 | node1 | tx=T0210 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 1 run 2 central outage)
+    2026-12-05 21:15:34.683 | node2 | tx=T0211 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:34.723 | node3 | tx=T0212 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:34.758 | node3 | tx=T0213 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:34.758 | node2 | tx=T0211 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:15:34.812 | node2 | tx=T0214 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:34.834 | node3 | tx=T0213 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:15:34.837 | node2 | tx=T0211 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:34.837 | node3 | tx=T0212 | op=INSERT | row=16158 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:34.912 | node3 | tx=T0213 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:34.916 | node2 | tx=T0214 | op=INSERT | row=16160 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:35.729 | node1 | tx=T0212 | op=INSERT | row=16158 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 2 central outage).)
+    2026-12-05 21:15:35.742 | node1 | tx=T0214 | op=INSERT | row=16160 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 2 central outage).)
+    2026-12-05 21:15:35.809 | node1 | tx=T0211 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 2 central outage).)
+    2026-12-05 21:15:35.811 | node1 | tx=T0213 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 2 central outage).)
 
 [Run 3/3] [PASS] local_committed=True, central_missed_all_4=True, queued_logs(node2=2, node3=2), user_shielded=True (fallback=['node2', 'node3'])
-    2026-12-04 11:32:25.136 | node1 | tx=T0215 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 1 run 3 central outage)
-    2026-12-04 11:32:25.137 | node2 | tx=T0216 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.138 | node2 | tx=T0216 | op=INSERT | row=16058 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.138 | node1 | tx=T0216 | op=INSERT | row=16058 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 3 central outage).)
-    2026-12-04 11:32:25.138 | node3 | tx=T0217 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.138 | node3 | tx=T0217 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.138 | node3 | tx=T0217 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.138 | node1 | tx=T0217 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 3 central outage).)
-    2026-12-04 11:32:25.138 | node3 | tx=T0218 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.138 | node3 | tx=T0218 | op=INSERT | row=16059 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.138 | node1 | tx=T0218 | op=INSERT | row=16059 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 3 central outage).)
-    2026-12-04 11:32:25.138 | node2 | tx=T0219 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.138 | node2 | tx=T0219 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.138 | node2 | tx=T0219 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.139 | node1 | tx=T0219 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 3 central outage).)
+    2026-12-05 21:15:47.995 | node1 | tx=T0215 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 1 run 3 central outage)
+    2026-12-05 21:15:48.225 | node2 | tx=T0216 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:48.263 | node3 | tx=T0217 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:48.297 | node2 | tx=T0216 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:15:48.307 | node3 | tx=T0218 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:48.370 | node2 | tx=T0219 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:15:48.372 | node2 | tx=T0216 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:48.385 | node3 | tx=T0218 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:15:48.403 | node3 | tx=T0217 | op=INSERT | row=16161 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:48.465 | node3 | tx=T0218 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:48.479 | node2 | tx=T0219 | op=INSERT | row=16163 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:15:49.108 | node1 | tx=T0216 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 3 central outage).)
+    2026-12-05 21:15:49.179 | node1 | tx=T0217 | op=INSERT | row=16161 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 3 central outage).)
+    2026-12-05 21:15:49.339 | node1 | tx=T0219 | op=INSERT | row=16163 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 3 central outage).)
+    2026-12-05 21:15:49.346 | node1 | tx=T0218 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node1 is simulated offline (Step 4 Case 1 run 3 central outage).)
 
 Step 4 Case #1 Summary: 3/3 run(s) PASSED.

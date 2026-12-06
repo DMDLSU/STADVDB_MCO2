@@ -1,108 +1,108 @@
 ====================================================================================
-STEP 4 — CASE #4: Partition Node (Node 2 & Node 3) Recovery & Catch-Up (mode=simulated, runs=3)
-Timestamp: 2026-12-04 11:32:25.214
+STEP 4 — CASE #4: Partition Node (Node 2 & Node 3) Recovery & Catch-Up (mode=live, runs=3)
+Timestamp: 2026-12-05 21:17:37.070
 ====================================================================================
 
 [Run 1/3] [PASS]
-  node2 Recovery (store_id=1): replayed_ok=2 in 0.41ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=21 == node2=11 + node3=10)
-    2026-12-04 11:32:25.215 | node2 | tx=T0262 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 1 node2 outage)
-    2026-12-04 11:32:25.216 | node1 | tx=T0263 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.216 | node1 | tx=T0264 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.216 | node1 | tx=T0263 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.216 | node1 | tx=T0264 | op=INSERT | row=16177 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.216 | node1 | tx=T0263 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.216 | node2 | tx=T0264 | op=INSERT | row=16177 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 1 node2 outage).)
-    2026-12-04 11:32:25.216 | node2 | tx=T0263 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 1 node2 outage).)
-    2026-12-04 11:32:25.217 | node2 | tx=T0265 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
-    2026-12-04 11:32:25.217 | node2 | tx=T0266 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node2_r1;peers=node1)
-    2026-12-04 11:32:25.217 | node2 | tx=T0266 | op=INSERT | row=16177 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.218 | node2 | tx=T0266 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.218 | node2 | tx=T0266 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
-    2026-12-04 11:32:25.218 | node2 | tx=T0267 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
-    2026-12-04 11:32:25.218 | node2 | tx=T0267 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
-  node3 Recovery (store_id=2): replayed_ok=2 in 0.47ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=21 == node2=10 + node3=11)
-    2026-12-04 11:32:25.218 | node3 | tx=T0268 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 1 node3 outage)
-    2026-12-04 11:32:25.219 | node1 | tx=T0269 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.219 | node1 | tx=T0270 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.219 | node1 | tx=T0269 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.219 | node1 | tx=T0270 | op=INSERT | row=16180 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.219 | node1 | tx=T0269 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.219 | node3 | tx=T0270 | op=INSERT | row=16180 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 1 node3 outage).)
-    2026-12-04 11:32:25.219 | node3 | tx=T0269 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 1 node3 outage).)
-    2026-12-04 11:32:25.220 | node3 | tx=T0271 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
-    2026-12-04 11:32:25.220 | node3 | tx=T0272 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node3_r1;peers=node1)
-    2026-12-04 11:32:25.221 | node3 | tx=T0272 | op=INSERT | row=16180 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.221 | node3 | tx=T0272 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.221 | node3 | tx=T0272 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
-    2026-12-04 11:32:25.221 | node3 | tx=T0273 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
-    2026-12-04 11:32:25.221 | node3 | tx=T0273 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
+  node2 Recovery (store_id=1): replayed_ok=2 in 2930.17ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=16045 == node2=8055 + node3=7990)
+    2026-12-05 21:17:37.416 | node2 | tx=T0262 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 1 node2 outage)
+    2026-12-05 21:17:37.589 | node1 | tx=T0263 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:17:37.623 | node1 | tx=T0264 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:17:37.657 | node1 | tx=T0263 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:17:37.728 | node1 | tx=T0264 | op=INSERT | row=16192 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:17:37.729 | node1 | tx=T0263 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:17:38.483 | node2 | tx=T0263 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 1 node2 outage).)
+    2026-12-05 21:17:38.511 | node2 | tx=T0264 | op=INSERT | row=16192 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 1 node2 outage).)
+    2026-12-05 21:17:39.122 | node2 | tx=T0265 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
+    2026-12-05 21:17:39.895 | node2 | tx=T0266 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node2_r1;peers=node1)
+    2026-12-05 21:17:41.171 | node2 | tx=T0266 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:17:42.272 | node2 | tx=T0266 | op=INSERT | row=16192 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:17:42.411 | node2 | tx=T0266 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
+    2026-12-05 21:17:42.757 | node2 | tx=T0267 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
+    2026-12-05 21:17:43.065 | node2 | tx=T0267 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
+  node3 Recovery (store_id=2): replayed_ok=2 in 2956.33ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=16045 == node2=8054 + node3=7991)
+    2026-12-05 21:17:47.873 | node3 | tx=T0268 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 1 node3 outage)
+    2026-12-05 21:17:48.047 | node1 | tx=T0269 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:17:48.081 | node1 | tx=T0270 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:17:48.116 | node1 | tx=T0269 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:17:48.186 | node1 | tx=T0270 | op=INSERT | row=16195 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:17:48.186 | node1 | tx=T0269 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:17:48.933 | node3 | tx=T0269 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 1 node3 outage).)
+    2026-12-05 21:17:48.968 | node3 | tx=T0270 | op=INSERT | row=16195 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 1 node3 outage).)
+    2026-12-05 21:17:49.610 | node3 | tx=T0271 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
+    2026-12-05 21:17:50.349 | node3 | tx=T0272 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node3_r1;peers=node1)
+    2026-12-05 21:17:51.649 | node3 | tx=T0272 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:17:52.760 | node3 | tx=T0272 | op=INSERT | row=16195 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:17:52.906 | node3 | tx=T0272 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
+    2026-12-05 21:17:53.244 | node3 | tx=T0273 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
+    2026-12-05 21:17:53.552 | node3 | tx=T0273 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
 
 [Run 2/3] [PASS]
-  node2 Recovery (store_id=1): replayed_ok=2 in 0.52ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=21 == node2=11 + node3=10)
-    2026-12-04 11:32:25.230 | node2 | tx=T0274 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 2 node2 outage)
-    2026-12-04 11:32:25.231 | node1 | tx=T0275 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.231 | node1 | tx=T0276 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.231 | node1 | tx=T0275 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.231 | node1 | tx=T0276 | op=INSERT | row=16183 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.231 | node1 | tx=T0275 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.232 | node2 | tx=T0276 | op=INSERT | row=16183 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 2 node2 outage).)
-    2026-12-04 11:32:25.232 | node2 | tx=T0275 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 2 node2 outage).)
-    2026-12-04 11:32:25.232 | node2 | tx=T0277 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
-    2026-12-04 11:32:25.233 | node2 | tx=T0278 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node2_r2;peers=node1)
-    2026-12-04 11:32:25.233 | node2 | tx=T0278 | op=INSERT | row=16183 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.233 | node2 | tx=T0278 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.233 | node2 | tx=T0278 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
-    2026-12-04 11:32:25.233 | node2 | tx=T0279 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
-    2026-12-04 11:32:25.233 | node2 | tx=T0279 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
-  node3 Recovery (store_id=2): replayed_ok=2 in 0.43ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=21 == node2=10 + node3=11)
-    2026-12-04 11:32:25.234 | node3 | tx=T0280 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 2 node3 outage)
-    2026-12-04 11:32:25.234 | node1 | tx=T0281 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.234 | node1 | tx=T0282 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.234 | node1 | tx=T0281 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.234 | node1 | tx=T0282 | op=INSERT | row=16186 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.235 | node1 | tx=T0281 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.235 | node3 | tx=T0282 | op=INSERT | row=16186 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 2 node3 outage).)
-    2026-12-04 11:32:25.235 | node3 | tx=T0281 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 2 node3 outage).)
-    2026-12-04 11:32:25.235 | node3 | tx=T0283 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
-    2026-12-04 11:32:25.236 | node3 | tx=T0284 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node3_r2;peers=node1)
-    2026-12-04 11:32:25.236 | node3 | tx=T0284 | op=INSERT | row=16186 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.236 | node3 | tx=T0284 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.236 | node3 | tx=T0284 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
-    2026-12-04 11:32:25.236 | node3 | tx=T0285 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
-    2026-12-04 11:32:25.236 | node3 | tx=T0285 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
+  node2 Recovery (store_id=1): replayed_ok=2 in 2861.67ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=16045 == node2=8055 + node3=7990)
+    2026-12-05 21:17:58.567 | node2 | tx=T0274 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 2 node2 outage)
+    2026-12-05 21:17:58.745 | node1 | tx=T0275 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:17:58.780 | node1 | tx=T0276 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:17:58.816 | node1 | tx=T0275 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:17:58.884 | node1 | tx=T0276 | op=INSERT | row=16198 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:17:58.886 | node1 | tx=T0275 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:17:59.628 | node2 | tx=T0275 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 2 node2 outage).)
+    2026-12-05 21:17:59.663 | node2 | tx=T0276 | op=INSERT | row=16198 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 2 node2 outage).)
+    2026-12-05 21:18:00.288 | node2 | tx=T0277 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
+    2026-12-05 21:18:01.090 | node2 | tx=T0278 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node2_r2;peers=node1)
+    2026-12-05 21:18:02.344 | node2 | tx=T0278 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:18:03.410 | node2 | tx=T0278 | op=INSERT | row=16198 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:18:03.547 | node2 | tx=T0278 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
+    2026-12-05 21:18:03.886 | node2 | tx=T0279 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
+    2026-12-05 21:18:04.201 | node2 | tx=T0279 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
+  node3 Recovery (store_id=2): replayed_ok=2 in 3021.66ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=16045 == node2=8054 + node3=7991)
+    2026-12-05 21:18:09.015 | node3 | tx=T0280 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 2 node3 outage)
+    2026-12-05 21:18:09.184 | node1 | tx=T0281 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:18:09.218 | node1 | tx=T0282 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:18:09.254 | node1 | tx=T0281 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:18:09.326 | node1 | tx=T0281 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:18:09.327 | node1 | tx=T0282 | op=INSERT | row=16201 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:18:10.140 | node3 | tx=T0282 | op=INSERT | row=16201 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 2 node3 outage).)
+    2026-12-05 21:18:10.172 | node3 | tx=T0281 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 2 node3 outage).)
+    2026-12-05 21:18:10.790 | node3 | tx=T0283 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
+    2026-12-05 21:18:11.596 | node3 | tx=T0284 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node3_r2;peers=node1)
+    2026-12-05 21:18:12.926 | node3 | tx=T0284 | op=INSERT | row=16201 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:18:14.052 | node3 | tx=T0284 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:18:14.190 | node3 | tx=T0284 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
+    2026-12-05 21:18:14.534 | node3 | tx=T0285 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
+    2026-12-05 21:18:14.841 | node3 | tx=T0285 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
 
 [Run 3/3] [PASS]
-  node2 Recovery (store_id=1): replayed_ok=2 in 0.46ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=21 == node2=11 + node3=10)
-    2026-12-04 11:32:25.246 | node2 | tx=T0286 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 3 node2 outage)
-    2026-12-04 11:32:25.247 | node1 | tx=T0287 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.247 | node1 | tx=T0288 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.247 | node1 | tx=T0287 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.247 | node1 | tx=T0288 | op=INSERT | row=16189 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.247 | node1 | tx=T0287 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.247 | node2 | tx=T0288 | op=INSERT | row=16189 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 3 node2 outage).)
-    2026-12-04 11:32:25.248 | node2 | tx=T0287 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 3 node2 outage).)
-    2026-12-04 11:32:25.248 | node2 | tx=T0289 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
-    2026-12-04 11:32:25.249 | node2 | tx=T0290 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node2_r3;peers=node1)
-    2026-12-04 11:32:25.249 | node2 | tx=T0290 | op=INSERT | row=16189 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.249 | node2 | tx=T0290 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.249 | node2 | tx=T0290 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
-    2026-12-04 11:32:25.249 | node2 | tx=T0291 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
-    2026-12-04 11:32:25.249 | node2 | tx=T0291 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
-  node3 Recovery (store_id=2): replayed_ok=2 in 0.44ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=21 == node2=10 + node3=11)
-    2026-12-04 11:32:25.250 | node3 | tx=T0292 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 3 node3 outage)
-    2026-12-04 11:32:25.250 | node1 | tx=T0293 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.250 | node1 | tx=T0294 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
-    2026-12-04 11:32:25.250 | node1 | tx=T0293 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
-    2026-12-04 11:32:25.250 | node1 | tx=T0294 | op=INSERT | row=16192 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.250 | node1 | tx=T0293 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
-    2026-12-04 11:32:25.251 | node3 | tx=T0294 | op=INSERT | row=16192 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 3 node3 outage).)
-    2026-12-04 11:32:25.251 | node3 | tx=T0293 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 3 node3 outage).)
-    2026-12-04 11:32:25.251 | node3 | tx=T0295 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
-    2026-12-04 11:32:25.252 | node3 | tx=T0296 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node3_r3;peers=node1)
-    2026-12-04 11:32:25.252 | node3 | tx=T0296 | op=INSERT | row=16192 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.252 | node3 | tx=T0296 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
-    2026-12-04 11:32:25.252 | node3 | tx=T0296 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
-    2026-12-04 11:32:25.252 | node3 | tx=T0297 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
-    2026-12-04 11:32:25.252 | node3 | tx=T0297 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
+  node2 Recovery (store_id=1): replayed_ok=2 in 3831.65ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=16045 == node2=8055 + node3=7990)
+    2026-12-05 21:18:20.565 | node2 | tx=T0286 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 3 node2 outage)
+    2026-12-05 21:18:20.749 | node1 | tx=T0287 | op=UPDATE | row=1 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:18:20.782 | node1 | tx=T0288 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:18:20.820 | node1 | tx=T0287 | op=UPDATE | row=1 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:18:20.895 | node1 | tx=T0288 | op=INSERT | row=16204 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:18:20.895 | node1 | tx=T0287 | op=UPDATE | row=1 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:18:21.660 | node2 | tx=T0288 | op=INSERT | row=16204 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 3 node2 outage).)
+    2026-12-05 21:18:21.727 | node2 | tx=T0287 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node2 is simulated offline (Step 4 Case 4 run 3 node2 outage).)
+    2026-12-05 21:18:22.434 | node2 | tx=T0289 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
+    2026-12-05 21:18:23.200 | node2 | tx=T0290 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node2_r3;peers=node1)
+    2026-12-05 21:18:24.784 | node2 | tx=T0290 | op=INSERT | row=16204 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:18:26.231 | node2 | tx=T0290 | op=UPDATE | row=1 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:18:26.649 | node2 | tx=T0290 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
+    2026-12-05 21:18:27.052 | node2 | tx=T0291 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
+    2026-12-05 21:18:27.410 | node2 | tx=T0291 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
+  node3 Recovery (store_id=2): replayed_ok=2 in 3065.9ms, remaining_incomplete=0, idempotent_recheck_found=0, 3-node=OK (node1=16045 == node2=8054 + node3=7991)
+    2026-12-05 21:18:32.465 | node3 | tx=T0292 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_OFFLINE (reason=Step 4 Case 4 run 3 node3 outage)
+    2026-12-05 21:18:32.649 | node1 | tx=T0293 | op=UPDATE | row=4 | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:18:32.684 | node1 | tx=T0294 | op=INSERT | row=- | iso=REPEATABLE READ | TX_START
+    2026-12-05 21:18:32.719 | node1 | tx=T0293 | op=UPDATE | row=4 | iso=REPEATABLE READ | LOCK_ACQUIRED
+    2026-12-05 21:18:32.789 | node1 | tx=T0294 | op=INSERT | row=16207 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:18:32.792 | node1 | tx=T0293 | op=UPDATE | row=4 | iso=REPEATABLE READ | COMMIT
+    2026-12-05 21:18:33.580 | node3 | tx=T0293 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 3 node3 outage).)
+    2026-12-05 21:18:33.614 | node3 | tx=T0294 | op=INSERT | row=16207 | iso=REPEATABLE READ | REPLICATE_FAILED (error=Node node3 is simulated offline (Step 4 Case 4 run 3 node3 outage).)
+    2026-12-05 21:18:34.324 | node3 | tx=T0295 | op=RECOVERY | row=- | iso=REPEATABLE READ | NODE_SIMULATED_ONLINE (was_offline=True)
+    2026-12-05 21:18:35.161 | node3 | tx=T0296 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=step4_case4_node3_r3;peers=node1)
+    2026-12-05 21:18:36.506 | node3 | tx=T0296 | op=UPDATE | row=4 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:18:37.675 | node3 | tx=T0296 | op=INSERT | row=16207 | iso=REPEATABLE READ | REPLICATE_OK (from=node1)
+    2026-12-05 21:18:37.820 | node3 | tx=T0296 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=2;ok=2;skipped=0;failed=0;stopped_early=False)
+    2026-12-05 21:18:38.247 | node3 | tx=T0297 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_START (trigger=idempotency_check;peers=node1)
+    2026-12-05 21:18:38.556 | node3 | tx=T0297 | op=RECOVERY | row=- | iso=REPEATABLE READ | RECOVERY_COMPLETE (found=0;ok=0;skipped=0;failed=0;stopped_early=False)
 
 Step 4 Case #4 Summary: 3/3 run(s) PASSED.
