@@ -56,6 +56,14 @@ LOCAL_NODES = {
     "node3": {"host": "103.231.240.136", "port": 61263, "label": NODE_LABELS["node3"]},
 }
 
+CLOUD_APP_URLS = {
+    "node1": "http://10.20.201.6:80",
+    "node2": "http://10.20.201.7:80",
+    "node3": "http://10.20.201.8:80",
+}
+
+LOCAL_APP_URLS: dict[str, str] = {}
+
 VALID_NODES = ("node1", "node2", "node3")
 
 
@@ -126,7 +134,26 @@ def get_node_configs(app_env: str | None = None) -> dict:
     return configs
 
 
+def get_peer_app_urls(app_env: str | None = None) -> dict[str, str]:
+    env = (app_env or APP_ENV).strip().lower()
+    if env == "cloud":
+        defaults = CLOUD_APP_URLS
+    elif env == "local":
+        defaults = LOCAL_APP_URLS
+    else:
+        defaults = {}
+
+    urls: dict[str, str] = {}
+    for node_id in VALID_NODES:
+        prefix = node_id.upper()
+        url = _env_str(f"{prefix}_APP_URL", defaults.get(node_id))
+        if url:
+            urls[node_id] = url.rstrip("/")
+    return urls
+
+
 if CURRENT_NODE not in VALID_NODES:
     raise ValueError(f"Invalid CURRENT_NODE: {CURRENT_NODE}")
 
 NODE_CONFIGS = get_node_configs(APP_ENV)
+PEER_APP_URLS = get_peer_app_urls(APP_ENV)

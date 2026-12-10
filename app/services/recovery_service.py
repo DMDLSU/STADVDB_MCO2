@@ -399,6 +399,65 @@ class RecoveryService:
             "recovery": recovery_result,
         }
 
+    def is_node_isolated(self, current_node: str) -> bool:
+        """Return True if all peer nodes (every node except current_node) are simulated offline."""
+        clean = self._validate_node(current_node)
+        peers = [n for n in self.router.VALID_NODES if n != clean]
+        return bool(peers) and all(
+            self.recovery_hook.is_simulated_offline(peer) for peer in peers
+        )
+
+    def isolate_node(
+        self,
+        current_node: str,
+        reason: str = "Simulated network isolation",
+    ) -> dict[str, Any]:
+        """Isolate current_node by simulating all peer nodes offline while keeping current_node online."""
+        clean = self._validate_node(current_node)
+        peers = [n for n in self.router.VALID_NODES if n != clean]
+        # Ensure the local node itself remains online when isolating it from peers
+        self.recovery_hook.mark_online(clean)
+        blocked_peers = [
+            self.simulate_node_offline(
+                peer, reason=f"{reason} ({clean} isolated)"
+            )
+            for peer in peers
+        ]
+        return {
+            "node_id": clean,
+            "isolated": True,
+            "blocked_peers": [p["node_id"] for p in blocked_peers],
+            "reason": reason,
+        }
+
+    def reconnect_node(
+        self,
+        current_node: str,
+        auto_recover: bool | None = None,
+    ) -> dict[str, Any]:
+        """Reconnect current_node to all peers and optionally replay missed writes in both directions."""
+        clean = self._validate_node(current_node)
+        peers = [n for n in self.router.VALID_NODES if n != clean]
+        for peer in peers:
+            self.simulate_node_online(peer, auto_recover=False)
+
+        should_recover = (
+            self.is_auto_recovery_enabled()
+            if auto_recover is None
+            else bool(auto_recover)
+        )
+        recovery_results: dict[str, Any] = {}
+        if should_recover:
+            recovery_results = self.recover_all_online_nodes(trigger="reconnect")
+
+        return {
+            "node_id": clean,
+            "isolated": False,
+            "reconnected_peers": peers,
+            "auto_recovered": should_recover,
+            "recovery": recovery_results,
+        }
+
     def get_pending_summary(self) -> dict[str, Any]:
         """Collect incomplete (pending/failed) replication_log entries across all reachable nodes."""
         by_target: dict[str, int] = {node_id: 0 for node_id in self.router.VALID_NODES}

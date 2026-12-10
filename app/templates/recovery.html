@@ -12,6 +12,13 @@
             </p>
         </div>
         <div class="search-form">
+            <form method="post" action="/recovery/isolate" class="inline-form">
+                <input type="hidden" name="isolated" value="{{ 'false' if is_isolated else 'true' }}">
+                <input type="hidden" name="auto_recover" value="true">
+                <button class="btn btn-sm {{ 'btn-warning' if is_isolated else 'btn-danger' }}" type="submit">
+                    {{ "Reconnect " ~ current_node if is_isolated else "Isolate " ~ current_node }}
+                </button>
+            </form>
             <form method="post" action="/recovery/auto-recovery" class="inline-form">
                 <input type="hidden" name="enabled" value="{{ 'false' if status.auto_recovery_enabled else 'true' }}">
                 <button class="btn btn-sm {{ 'btn-secondary' if status.auto_recovery_enabled else 'btn-success' }}" type="submit">

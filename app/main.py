@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
-from urllib.parse import quote_plus
+import json
+from urllib.parse import quote_plus, urlsplit
+from urllib.request import Request as UrlRequest, urlopen
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -14,6 +16,7 @@ from config import (
     CURRENT_NODE,
     DB_ISOLATION_LEVEL,
     NODE_CONFIGS,
+    PEER_APP_URLS,
     RECOVERY_AUTO_ENABLED,
     RECOVERY_POLL_INTERVAL_SECONDS,
     TX_LOG_FILE,
@@ -125,6 +128,54 @@ class AutoRecoveryToggleRequest(BaseModel):
     enabled: bool
 
 
+class IsolateNodeRequest(BaseModel):
+    isolated: bool
+    auto_recover: bool | None = None
+    sync_peers: bool = True
+    reason: str = "Simulated network isolation"
+
+
+def _sync_isolation_to_peers(
+    isolated: bool,
+    reason: str = "Simulated network isolation",
+    auto_recover: bool | None = None,
+) -> dict[str, bool]:
+    """Best-effort two-way sync so peer containers also block/unblock CURRENT_NODE."""
+    results: dict[str, bool] = {}
+    if isolated:
+        endpoint = "/api/recovery/simulate-offline"
+        payload = {"node_id": CURRENT_NODE, "reason": f"{reason} ({CURRENT_NODE} isolated)"}
+    else:
+        endpoint = "/api/recovery/simulate-online"
+        payload = {"node_id": CURRENT_NODE, "auto_recover": auto_recover}
+
+    body = json.dumps(payload).encode("utf-8")
+    for peer_id, base_url in PEER_APP_URLS.items():
+        if peer_id == CURRENT_NODE:
+            continue
+        req = UrlRequest(
+            f"{base_url}{endpoint}",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urlopen(req, timeout=2) as resp:
+                results[peer_id] = 200 <= resp.status < 300
+        except Exception:
+            results[peer_id] = False
+    return results
+
+
+def _safe_redirect_path(request: Request, fallback: str = "/") -> str:
+    referer = request.headers.get("referer", "")
+    if referer:
+        parsed = urlsplit(referer)
+        if parsed.path in ("/", "/transactions", "/recovery", "/reports"):
+            return parsed.path
+    return fallback
+
+
 def _base_context(request: Request) -> dict:
     return {
         "request": request,
@@ -132,6 +183,7 @@ def _base_context(request: Request) -> dict:
         "current_node_label": NODE_CONFIGS[CURRENT_NODE]["label"],
         "app_env": APP_ENV,
         "node_health": recovery_service.get_cluster_health(),
+        "is_isolated": recovery_service.is_node_isolated(CURRENT_NODE),
     }
 
 
@@ -654,12 +706,73 @@ def api_recovery_poll_now():
     return recovery_service.poll_once()
 
 
+@app.post("/recovery/isolate")
+def recovery_toggle_isolate_form(
+    request: Request,
+    isolated: str = Form(""),
+    auto_recover: str = Form("true"),
+):
+    if isolated.strip() == "":
+        target_isolated = not recovery_service.is_node_isolated(CURRENT_NODE)
+    else:
+        target_isolated = isolated.strip().lower() in ("1", "true", "yes", "on")
+
+    should_recover = auto_recover.strip().lower() in ("1", "true", "yes", "on")
+    target = _safe_redirect_path(request, fallback="/")
+
+    if target_isolated:
+        res = recovery_service.isolate_node(CURRENT_NODE)
+        _sync_isolation_to_peers(True, reason=res["reason"])
+        msg = (
+            f"{CURRENT_NODE} is now ISOLATED from {', '.join(res['blocked_peers'])} "
+            f"(local reads and writes remain active)."
+        )
+    else:
+        res = recovery_service.reconnect_node(CURRENT_NODE, auto_recover=should_recover)
+        _sync_isolation_to_peers(False, auto_recover=False)
+        if should_recover and res["recovery"]:
+            total_ok = sum(r["replayed_ok"] for r in res["recovery"].values())
+            total_skipped = sum(r["replayed_skipped"] for r in res["recovery"].values())
+            total_failed = sum(r["replayed_failed"] for r in res["recovery"].values())
+            msg = (
+                f"{CURRENT_NODE} reconnected and recovered: "
+                f"{total_ok} applied, {total_skipped} skipped, {total_failed} failed."
+            )
+        else:
+            msg = f"{CURRENT_NODE} reconnected to peer nodes."
+
+    return RedirectResponse(url=f"{target}?msg={quote_plus(msg)}", status_code=303)
+
+
+@app.post("/api/recovery/isolate")
+def api_recovery_isolate(payload: IsolateNodeRequest):
+    if payload.isolated:
+        res = recovery_service.isolate_node(CURRENT_NODE, reason=payload.reason)
+        peer_sync = (
+            _sync_isolation_to_peers(True, reason=payload.reason)
+            if payload.sync_peers
+            else {}
+        )
+        return {**res, "peer_sync": peer_sync}
+
+    res = recovery_service.reconnect_node(
+        CURRENT_NODE, auto_recover=payload.auto_recover
+    )
+    peer_sync = (
+        _sync_isolation_to_peers(False, auto_recover=False)
+        if payload.sync_peers
+        else {}
+    )
+    return {**res, "peer_sync": peer_sync}
+
+
 @app.get("/health")
 def health_check():
     return {
         "status": "ok",
         "current_node": CURRENT_NODE,
         "app_env": APP_ENV,
+        "is_isolated": recovery_service.is_node_isolated(CURRENT_NODE),
         "nodes": recovery_service.get_cluster_health(),
         "auto_recovery_enabled": recovery_service.is_auto_recovery_enabled(),
     }

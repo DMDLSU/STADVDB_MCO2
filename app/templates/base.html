@@ -28,9 +28,36 @@
                     {{ node_id }}
                 </span>
                 {% endfor %}
+                <form method="post" action="/recovery/isolate" class="inline-form">
+                    <input type="hidden" name="isolated" value="{{ 'false' if is_isolated else 'true' }}">
+                    <input type="hidden" name="auto_recover" value="true">
+                    {% if is_isolated %}
+                    <button class="btn btn-sm btn-warning" type="submit" title="Reconnect {{ current_node }} to peers and replay missed writes">
+                        Isolated &mdash; Reconnect
+                    </button>
+                    {% else %}
+                    <button class="btn btn-sm btn-isolate" type="submit" title="Simulate network partition isolating {{ current_node }} from peer nodes">
+                        Isolate {{ current_node }}
+                    </button>
+                    {% endif %}
+                </form>
             </div>
         </div>
     </header>
+    {% if is_isolated %}
+    <div class="isolation-banner">
+        <div class="isolation-banner-inner">
+            <span>
+                <strong>NETWORK ISOLATION ACTIVE:</strong> {{ current_node }} is partitioned from peer nodes. Local reads and writes still commit and queue in <code>replication_log</code>.
+            </span>
+            <form method="post" action="/recovery/isolate" class="inline-form">
+                <input type="hidden" name="isolated" value="false">
+                <input type="hidden" name="auto_recover" value="true">
+                <button class="btn btn-sm btn-active" type="submit">Reconnect &amp; Recover</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
     <main>
         {% block content %}{% endblock %}
     </main>

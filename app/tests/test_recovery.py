@@ -649,3 +649,39 @@ def test_poller_detects_real_mysql_recovery_and_respects_pause_toggle():
     assert p3["triggered_recoveries"][0]["recovered_node"] == "node2"
     assert p3["triggered_recoveries"][0]["replayed_ok"] == 1
     assert cm.store["node2"][1]["customer_name"] == "REAL OUTAGE EDIT"
+
+
+def test_isolate_and_reconnect_node_replays_local_writes():
+    cm = InMemoryClusterManager()
+    stack = _build_stack(cm, current_node="node2")
+    recovery = stack["recovery"]
+    wp = stack["wp"]
+
+    assert recovery.is_node_isolated("node2") is False
+
+    # Isolate node2 from node1 and node3 while keeping node2 online
+    iso = recovery.isolate_node("node2")
+    assert iso["isolated"] is True
+    assert set(iso["blocked_peers"]) == {"node1", "node3"}
+    assert recovery.is_node_isolated("node2") is True
+
+    health = recovery.get_cluster_health()
+    assert health["node2"]["online"] is True
+    assert health["node1"]["online"] is False
+    assert health["node3"]["online"] is False
+
+    # Local write on node2 commits locally and fails replication to node1
+    res = wp.execute_update(
+        1, store_id=1, customer_name="ISOLATED NODE2 EDIT", amount=Decimal("55.55")
+    )
+    assert res["written_nodes"] == ["node2"]
+    assert res["failed_nodes"] == ["node1"]
+    assert cm.store["node2"][1]["customer_name"] == "ISOLATED NODE2 EDIT"
+    assert cm.store["node1"][1]["customer_name"] == "MARY SMITH"
+
+    # Reconnect node2 with auto_recover=True -> replays missed write to node1
+    rec = recovery.reconnect_node("node2", auto_recover=True)
+    assert rec["isolated"] is False
+    assert recovery.is_node_isolated("node2") is False
+    assert cm.store["node1"][1]["customer_name"] == "ISOLATED NODE2 EDIT"
+    assert cm.store["node2"][1]["customer_name"] == "ISOLATED NODE2 EDIT"
