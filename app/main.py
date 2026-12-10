@@ -117,11 +117,13 @@ class IsolationLevelUpdate(BaseModel):
 class SimulateOfflineRequest(BaseModel):
     node_id: str
     reason: str = "Simulated node crash"
+    sync_peers: bool = False
 
 
 class SimulateOnlineRequest(BaseModel):
     node_id: str
     auto_recover: bool | None = None
+    sync_peers: bool = False
 
 
 class AutoRecoveryToggleRequest(BaseModel):
@@ -135,19 +137,29 @@ class IsolateNodeRequest(BaseModel):
     reason: str = "Simulated network isolation"
 
 
-def _sync_isolation_to_peers(
-    isolated: bool,
-    reason: str = "Simulated network isolation",
-    auto_recover: bool | None = None,
+def _broadcast_node_simulation(
+    node_id: str,
+    *,
+    offline: bool,
+    reason: str = "Simulated node crash",
+    auto_recover: bool | None = False,
 ) -> dict[str, bool]:
-    """Best-effort two-way sync so peer containers also block/unblock CURRENT_NODE."""
+    """Best-effort broadcast so peer app processes mirror simulated offline/online state."""
     results: dict[str, bool] = {}
-    if isolated:
+    if offline:
         endpoint = "/api/recovery/simulate-offline"
-        payload = {"node_id": CURRENT_NODE, "reason": f"{reason} ({CURRENT_NODE} isolated)"}
+        payload = {
+            "node_id": node_id,
+            "reason": reason,
+            "sync_peers": False,
+        }
     else:
         endpoint = "/api/recovery/simulate-online"
-        payload = {"node_id": CURRENT_NODE, "auto_recover": auto_recover}
+        payload = {
+            "node_id": node_id,
+            "auto_recover": auto_recover,
+            "sync_peers": False,
+        }
 
     body = json.dumps(payload).encode("utf-8")
     for peer_id, base_url in PEER_APP_URLS.items():
@@ -165,6 +177,33 @@ def _sync_isolation_to_peers(
         except Exception:
             results[peer_id] = False
     return results
+
+
+def _sync_isolation_to_peers(
+    isolated: bool,
+    reason: str = "Simulated network isolation",
+    auto_recover: bool | None = False,
+) -> dict[str, bool]:
+    """Best-effort two-way sync so peer containers also block/unblock CURRENT_NODE."""
+    return _broadcast_node_simulation(
+        CURRENT_NODE,
+        offline=isolated,
+        reason=f"{reason} ({CURRENT_NODE} isolated)",
+        auto_recover=auto_recover,
+    )
+
+
+def _format_peer_sync(results: dict[str, bool]) -> str:
+    if not results:
+        return ""
+    ok = [p for p, synced in results.items() if synced]
+    failed = [p for p, synced in results.items() if not synced]
+    parts = []
+    if ok:
+        parts.append(f"Synced to {', '.join(ok)}")
+    if failed:
+        parts.append(f"could not reach {', '.join(failed)}")
+    return f" ({'; '.join(parts)})."
 
 
 def _safe_redirect_path(request: Request, fallback: str = "/") -> str:
@@ -572,7 +611,13 @@ def recovery_simulate_offline_form(
 ):
     try:
         res = recovery_service.simulate_node_offline(node_id, reason=reason)
-        msg = f"Simulated failure active on {res['node_id']} ({res['reason']})."
+        peer_sync = _broadcast_node_simulation(
+            res["node_id"], offline=True, reason=res["reason"]
+        )
+        msg = (
+            f"Simulated failure active on {res['node_id']} ({res['reason']})."
+            f"{_format_peer_sync(peer_sync)}"
+        )
         return RedirectResponse(url=f"/recovery?msg={quote_plus(msg)}", status_code=303)
     except ValueError as exc:
         return RedirectResponse(
@@ -590,6 +635,9 @@ def recovery_simulate_online_form(
         res = recovery_service.simulate_node_online(
             node_id, auto_recover=should_recover
         )
+        peer_sync = _broadcast_node_simulation(
+            res["node_id"], offline=False, auto_recover=False
+        )
         if res["recovery"] is not None:
             rec = res["recovery"]
             msg = (
@@ -599,6 +647,7 @@ def recovery_simulate_online_form(
             )
         else:
             msg = f"{res['node_id']} is back online (recovery not yet triggered)."
+        msg += _format_peer_sync(peer_sync)
         return RedirectResponse(url=f"/recovery?msg={quote_plus(msg)}", status_code=303)
     except ValueError as exc:
         return RedirectResponse(
@@ -659,9 +708,14 @@ def api_recovery_status():
 @app.post("/api/recovery/simulate-offline")
 def api_recovery_simulate_offline(payload: SimulateOfflineRequest):
     try:
-        return recovery_service.simulate_node_offline(
+        res = recovery_service.simulate_node_offline(
             payload.node_id, reason=payload.reason
         )
+        if payload.sync_peers:
+            res["peer_sync"] = _broadcast_node_simulation(
+                res["node_id"], offline=True, reason=res["reason"]
+            )
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -669,9 +723,14 @@ def api_recovery_simulate_offline(payload: SimulateOfflineRequest):
 @app.post("/api/recovery/simulate-online")
 def api_recovery_simulate_online(payload: SimulateOnlineRequest):
     try:
-        return recovery_service.simulate_node_online(
+        res = recovery_service.simulate_node_online(
             payload.node_id, auto_recover=payload.auto_recover
         )
+        if payload.sync_peers:
+            res["peer_sync"] = _broadcast_node_simulation(
+                res["node_id"], offline=False, auto_recover=False
+            )
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -722,14 +781,15 @@ def recovery_toggle_isolate_form(
 
     if target_isolated:
         res = recovery_service.isolate_node(CURRENT_NODE)
-        _sync_isolation_to_peers(True, reason=res["reason"])
+        peer_sync = _sync_isolation_to_peers(True, reason=res["reason"])
         msg = (
             f"{CURRENT_NODE} is now ISOLATED from {', '.join(res['blocked_peers'])} "
             f"(local reads and writes remain active)."
+            f"{_format_peer_sync(peer_sync)}"
         )
     else:
         res = recovery_service.reconnect_node(CURRENT_NODE, auto_recover=should_recover)
-        _sync_isolation_to_peers(False, auto_recover=False)
+        peer_sync = _sync_isolation_to_peers(False, auto_recover=False)
         if should_recover and res["recovery"]:
             total_ok = sum(r["replayed_ok"] for r in res["recovery"].values())
             total_skipped = sum(r["replayed_skipped"] for r in res["recovery"].values())
@@ -740,6 +800,7 @@ def recovery_toggle_isolate_form(
             )
         else:
             msg = f"{CURRENT_NODE} reconnected to peer nodes."
+        msg += _format_peer_sync(peer_sync)
 
     return RedirectResponse(url=f"{target}?msg={quote_plus(msg)}", status_code=303)
 
