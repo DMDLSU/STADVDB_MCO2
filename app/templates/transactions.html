@@ -59,6 +59,148 @@
     </form>
 </div>
 
+<div class="card">
+    <div class="toolbar">
+        <div>
+            <h2 style="margin-bottom: 4px;">Concurrency Anomaly Demo</h2>
+            <p class="meta-text" style="margin-bottom: 0;">
+                Runs two live concurrent MySQL transactions under <strong>{{ isolation_level }}</strong>
+                and restores the database afterward. Switch the Isolation Level above to compare behavior.
+            </p>
+        </div>
+    </div>
+
+    <div class="search-form" style="margin-bottom: 14px;">
+        <form method="post" action="/transactions/concurrency-demo" class="inline-form">
+            <input type="hidden" name="demo_type" value="dirty_read">
+            <button class="btn btn-sm" type="submit">Run Dirty Read Demo</button>
+        </form>
+        <form method="post" action="/transactions/concurrency-demo" class="inline-form">
+            <input type="hidden" name="demo_type" value="non_repeatable_read">
+            <button class="btn btn-sm" type="submit">Run Non-Repeatable Read Demo</button>
+        </form>
+        <form method="post" action="/transactions/concurrency-demo" class="inline-form">
+            <input type="hidden" name="demo_type" value="phantom_read">
+            <button class="btn btn-sm" type="submit">Run Phantom Read Demo</button>
+        </form>
+    </div>
+
+    {% if latest_demo %}
+    <div style="border-top: 1px solid #e2e8f0; padding-top: 14px;">
+        <div class="toolbar" style="margin-bottom: 10px;">
+            <strong>
+                {{ latest_demo.title }} &mdash; {{ latest_demo.isolation_level }} ({{ latest_demo.node_id }})
+            </strong>
+            <span class="tx-badge {{ 'tx-status-failed' if latest_demo.anomaly_occurred else 'tx-status-committed' }}">
+                {{ latest_demo.verdict }}
+            </span>
+        </div>
+
+        <p class="meta-text" style="color: #0f172a; font-weight: 500;">{{ latest_demo.summary }}</p>
+
+        {% if latest_demo.error %}
+        <div class="alert alert-error">{{ latest_demo.error }}</div>
+        {% endif %}
+
+        {% if latest_demo.demo_type == "dirty_read" %}
+        <div class="tx-meta-grid" style="margin-bottom: 14px;">
+            <div class="tx-meta-item">
+                <span class="tx-meta-label">Committed Baseline</span>
+                <span class="tx-meta-value">
+                    {% if latest_demo.original_row %}
+                    {{ latest_demo.original_row.customer_name }} (${{ "%.2f"|format(latest_demo.original_row.amount) }})
+                    {% else %}—{% endif %}
+                </span>
+            </div>
+            <div class="tx-meta-item">
+                <span class="tx-meta-label">Tx B (Reader) Saw</span>
+                <span class="tx-meta-value">
+                    {% if latest_demo.reader_seen %}
+                    <span class="{{ 'changed-val' if latest_demo.anomaly_occurred else '' }}">
+                        {{ latest_demo.reader_seen.customer_name }} (${{ "%.2f"|format(latest_demo.reader_seen.amount) }})
+                    </span>
+                    {% else %}—{% endif %}
+                </span>
+            </div>
+            <div class="tx-meta-item">
+                <span class="tx-meta-label">Reader Duration</span>
+                <span class="tx-meta-value mono">{{ latest_demo.reader_duration_ms }} ms</span>
+            </div>
+        </div>
+        {% elif latest_demo.demo_type == "non_repeatable_read" %}
+        <div class="tx-meta-grid" style="margin-bottom: 14px;">
+            <div class="tx-meta-item">
+                <span class="tx-meta-label">Tx A &mdash; Read #1</span>
+                <span class="tx-meta-value">
+                    {% if latest_demo.read1 %}
+                    {{ latest_demo.read1.customer_name }} (${{ "%.2f"|format(latest_demo.read1.amount) }})
+                    {% else %}—{% endif %}
+                </span>
+            </div>
+            <div class="tx-meta-item">
+                <span class="tx-meta-label">Tx A &mdash; Read #2 (Same Tx)</span>
+                <span class="tx-meta-value">
+                    {% if latest_demo.read2 %}
+                    <span class="{{ 'changed-val' if latest_demo.anomaly_occurred else '' }}">
+                        {{ latest_demo.read2.customer_name }} (${{ "%.2f"|format(latest_demo.read2.amount) }})
+                    </span>
+                    {% else %}—{% endif %}
+                </span>
+            </div>
+            <div class="tx-meta-item">
+                <span class="tx-meta-label">Tx B (Writer) Duration</span>
+                <span class="tx-meta-value mono">{{ latest_demo.writer_duration_ms }} ms</span>
+            </div>
+        </div>
+        {% elif latest_demo.demo_type == "phantom_read" %}
+        <div class="tx-meta-grid" style="margin-bottom: 14px;">
+            <div class="tx-meta-item">
+                <span class="tx-meta-label">Tx A &mdash; Range Read #1</span>
+                <span class="tx-meta-value">{{ latest_demo.count1 }} row(s)</span>
+            </div>
+            <div class="tx-meta-item">
+                <span class="tx-meta-label">Tx A &mdash; Range Read #2 (Same Tx)</span>
+                <span class="tx-meta-value">
+                    <span class="{{ 'changed-val' if latest_demo.anomaly_occurred else '' }}">
+                        {{ latest_demo.count2 }} row(s)
+                    </span>
+                </span>
+            </div>
+            <div class="tx-meta-item">
+                <span class="tx-meta-label">Tx B (Insert) Duration</span>
+                <span class="tx-meta-value mono">{{ latest_demo.writer_duration_ms }} ms</span>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if latest_demo.steps %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time (ms)</th>
+                        <th>Transaction</th>
+                        <th>Action</th>
+                        <th>Detail</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for step in latest_demo.steps %}
+                    <tr>
+                        <td class="mono">+{{ step.offset_ms }} ms</td>
+                        <td><strong>{{ step.actor }}</strong></td>
+                        <td class="mono">{{ step.action }}</td>
+                        <td>{{ step.detail }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
 {% if latest_tx %}
 <div class="card">
     <div class="toolbar">

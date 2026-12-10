@@ -78,9 +78,6 @@
 
 <div class="card">
     <h2>Cluster Nodes &amp; Failure Controls</h2>
-    <p class="meta-text">
-        Tip for Step 4 live demos: Pause Auto-Recovery first if you want to inspect the diverged state after bringing a node online, then click <strong>Recover Now</strong> to replay missed writes on cue.
-    </p>
     <div class="node-grid">
         {% for node_id, info in status.cluster_health.items() %}
         <div class="node-card">

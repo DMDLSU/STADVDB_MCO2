@@ -23,6 +23,7 @@ from config import (
     VALID_ISOLATION_LEVELS,
 )
 from db.connection_manager import NodeConnectionManager
+from services.anomaly_demo import ConcurrencyAnomalyDemo
 from services.conflict_resolver import LastWriterWinsResolver
 from services.hooks import ConfigurableReplicationHook
 from services.payment_service import PaymentService
@@ -81,6 +82,13 @@ recovery_service = RecoveryService(
     poll_interval_seconds=RECOVERY_POLL_INTERVAL_SECONDS,
     auto_recovery_enabled=RECOVERY_AUTO_ENABLED,
 )
+anomaly_demo = ConcurrencyAnomalyDemo(
+    conn_manager=conn_manager,
+    current_node=CURRENT_NODE,
+    replication_hook=replication_hook,
+    event_logger=event_logger,
+)
+_last_anomaly_demo: dict | None = None
 
 
 @asynccontextmanager
@@ -112,6 +120,11 @@ class PaymentUpdate(BaseModel):
 
 class IsolationLevelUpdate(BaseModel):
     isolation_level: str
+
+
+class ConcurrencyDemoRequest(BaseModel):
+    demo_type: str
+    isolation_level: str | None = None
 
 
 class SimulateOfflineRequest(BaseModel):
@@ -435,6 +448,7 @@ def transactions_page(request: Request, msg: str = "", error: str = ""):
         {
             "tx_logs": logs,
             "latest_tx": logs[0] if logs else None,
+            "latest_demo": _last_anomaly_demo,
             "tx_events": event_logger.list_lines(limit=50),
             "isolation_level": replication_hook.get_isolation_level("WRITE"),
             "valid_isolation_levels": VALID_ISOLATION_LEVELS,
@@ -443,6 +457,38 @@ def transactions_page(request: Request, msg: str = "", error: str = ""):
         }
     )
     return templates.TemplateResponse(request, "transactions.html", ctx)
+
+
+@app.post("/transactions/concurrency-demo")
+def run_concurrency_demo_form(demo_type: str = Form(...)):
+    global _last_anomaly_demo
+    try:
+        result = anomaly_demo.run(demo_type)
+        _last_anomaly_demo = result
+        return RedirectResponse(
+            url=f"/transactions?msg={quote_plus(result['summary'])}",
+            status_code=303,
+        )
+    except Exception as exc:
+        return RedirectResponse(
+            url=f"/transactions?error={quote_plus(str(exc))}",
+            status_code=303,
+        )
+
+
+@app.post("/api/transactions/concurrency-demo")
+def api_run_concurrency_demo(payload: ConcurrencyDemoRequest):
+    global _last_anomaly_demo
+    try:
+        result = anomaly_demo.run(
+            payload.demo_type, isolation_level=payload.isolation_level
+        )
+        _last_anomaly_demo = result
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 
 @app.post("/transactions/isolation-level")
