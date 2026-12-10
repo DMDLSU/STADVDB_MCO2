@@ -112,6 +112,7 @@ class PaymentService:
         store_id: int | None = None,
         page: int = 1,
         page_size: int = 25,
+        local_only: bool = False,
     ) -> dict:
         page = max(1, int(page))
         page_size = max(1, min(100, int(page_size)))
@@ -122,7 +123,11 @@ class PaymentService:
             self.router.resolve_shard(store_id)
 
         where_sql, params = self._build_where_clause(query, store_id)
-        groups = self.router.get_read_groups(self.current_node, store_id)
+        groups = (
+            [[self.current_node]]
+            if local_only
+            else self.router.get_read_groups(self.current_node, store_id)
+        )
         iso_level = self.replication_hook.get_isolation_level("READ")
 
         for group in groups:
@@ -208,6 +213,10 @@ class PaymentService:
                         "source_nodes": source_nodes,
                     }
 
+        if local_only:
+            raise RuntimeError(
+                f"Local node {self.current_node} is currently unreachable."
+            )
         raise RuntimeError("All database nodes are currently unreachable.")
 
     def get_payment_by_id(self, payment_id: int, log_tx: bool = True) -> dict | None:

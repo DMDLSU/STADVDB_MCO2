@@ -200,6 +200,15 @@ input:disabled {
     background-color: #475569;
 }
 
+.btn-active {
+    background-color: #059669;
+    color: #ffffff;
+}
+
+.btn-active:hover {
+    background-color: #047857;
+}
+
 .btn-danger {
     background-color: #dc2626;
     color: #ffffff;

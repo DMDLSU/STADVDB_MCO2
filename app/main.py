@@ -142,6 +142,7 @@ def index_page(
     store_id: str = "",
     page: int = 1,
     page_size: int = 25,
+    local_only: bool = False,
     msg: str = "",
     error: str = "",
 ):
@@ -163,6 +164,7 @@ def index_page(
             store_id=store_id_int,
             page=page,
             page_size=page_size,
+            local_only=local_only,
         )
     except Exception as exc:
         err_msg = str(exc)
@@ -172,6 +174,7 @@ def index_page(
             "result": result,
             "q": q,
             "store_id": store_id,
+            "local_only": local_only,
             "msg": msg,
             "error": err_msg,
         }
@@ -668,10 +671,15 @@ def api_search_payments(
     store_id: int | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    local_only: bool = Query(default=False),
 ):
     try:
         return payment_service.search_payments(
-            query=q, store_id=store_id, page=page, page_size=page_size
+            query=q,
+            store_id=store_id,
+            page=page,
+            page_size=page_size,
+            local_only=local_only,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

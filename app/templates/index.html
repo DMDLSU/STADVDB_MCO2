@@ -24,8 +24,16 @@
             <option value="1" {% if store_id == "1" %}selected{% endif %}>Store 1 (node2)</option>
             <option value="2" {% if store_id == "2" %}selected{% endif %}>Store 2 (node3)</option>
         </select>
+        {% if local_only %}
+        <input type="hidden" name="local_only" value="true">
+        {% endif %}
         <button class="btn" type="submit">Search</button>
-        {% if q or store_id %}
+        {% if local_only %}
+        <a class="btn btn-active" href="/?q={{ q }}&store_id={{ store_id }}">Local Only ({{ current_node }}): ON</a>
+        {% else %}
+        <a class="btn btn-secondary" href="/?q={{ q }}&store_id={{ store_id }}&local_only=true">Local Only ({{ current_node }})</a>
+        {% endif %}
+        {% if q or store_id or local_only %}
         <a class="btn btn-secondary" href="/">Reset</a>
         {% endif %}
     </form>
@@ -35,6 +43,9 @@
         | Page {{ result.page }} of {{ result.total_pages }}
         {% if result.source_nodes %}
         | Served from: {{ result.source_nodes|join(", ") }}
+        {% endif %}
+        {% if local_only %}
+        | <strong>Local node view only</strong>
         {% endif %}
     </p>
 
@@ -78,10 +89,10 @@
         <span>Total Records: {{ "{:,}".format(result.total) }}</span>
         <div class="pagination-links">
             {% if result.page > 1 %}
-            <a class="btn btn-secondary btn-sm" href="/?q={{ q }}&store_id={{ store_id }}&page={{ result.page - 1 }}&page_size={{ result.page_size }}">Previous</a>
+            <a class="btn btn-secondary btn-sm" href="/?q={{ q }}&store_id={{ store_id }}&page={{ result.page - 1 }}&page_size={{ result.page_size }}{% if local_only %}&local_only=true{% endif %}">Previous</a>
             {% endif %}
             {% if result.page < result.total_pages %}
-            <a class="btn btn-secondary btn-sm" href="/?q={{ q }}&store_id={{ store_id }}&page={{ result.page + 1 }}&page_size={{ result.page_size }}">Next</a>
+            <a class="btn btn-secondary btn-sm" href="/?q={{ q }}&store_id={{ store_id }}&page={{ result.page + 1 }}&page_size={{ result.page_size }}{% if local_only %}&local_only=true{% endif %}">Next</a>
             {% endif %}
         </div>
     </div>
